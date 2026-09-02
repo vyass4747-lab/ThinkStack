@@ -1,0 +1,54 @@
+# ==========================
+# Django Backend
+# ==========================
+Django>=5.2
+djangorestframework
+django-cors-headers
+python-dotenv
+
+# ==========================
+# AI / LangChain
+# ==========================
+langchain
+langchain-community
+langchain-core
+langchain-google-genai
+langchain-text-splitters
+langchain-huggingface
+
+# ==========================
+# Google Gemini
+# ==========================
+google-generativeai
+
+# ==========================
+# Vector Database
+# ==========================
+chromadb
+
+# ==========================
+# Embedding Model
+# ==========================
+sentence-transformers
+torch
+transformers
+huggingface-hub
+
+# ==========================
+# Document Parsing
+# ==========================
+pymupdf
+pypdf
+python-docx
+
+# ==========================
+# Tokenization
+# ==========================
+tiktoken
+
+# ==========================
+# Utilities
+# ==========================
+numpy
+pandas
+requests
