@@ -13,6 +13,7 @@ import EditNote from './components/EditNote.jsx'
 import UploadDocument from './components/UploadDocument.jsx'
 import UserProfile from './components/UserProfile.jsx'
 import Mainlayout from './components/Mainlayout.jsx'
+import Chat from './components/Chat.jsx'
 function App() {
   const [count, setCount] = useState(0)
 
@@ -45,6 +46,7 @@ function App() {
       <Route path='/workspace/:workspaceId/upload-document' element={<UploadDocument/>} />
       <Route path='/workspace/:workspaceId/create-note' element= {<CreateNote/>} />
       <Route path='Workspace/:workspaceId/note-update/:NoteId' element= {<EditNote/>} />
+      <Route path="/workspace/:workspaceId/document/:documentId/chat" element={<Chat />}/>
        </Route>
 
 
