@@ -1,217 +1,152 @@
-import React, { useEffect, useState } from "react";
-import api from "../api/axios";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import api, { clearSession } from "../api/axios";
+
+const InfoTile = ({ label, value, accent }) => (
+  <div className="paper-card paper-card--lift p-5">
+    <p className="field-label">{label}</p>
+    <p className="serif mt-2 break-words text-[1.05rem]" style={accent ? { color: accent } : undefined}>
+      {value}
+    </p>
+  </div>
+);
 
 const UserProfile = () => {
+  const navigate = useNavigate();
+
   const [user, setUser] = useState(null);
+  const [workspaceCount, setWorkspaceCount] = useState(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    getUserData();
-  }, []);
+    const getProfile = async () => {
+      try {
+        const [profile, workspaces] = await Promise.all([
+          api.get("account/profile/"),
+          api.get("workspace/"),
+        ]);
 
-  const getUserData = async () => {
-    try {
-      const response = await api.get("/account/profile/");
-      setUser(response.data.data);
-    } catch (error) {
-      console.log(error);
-    }
-  };
+        setUser(profile.data.data);
+        setWorkspaceCount(Array.isArray(workspaces.data) ? workspaces.data.length : 0);
+      } catch (requestError) {
+        if (requestError.response?.status === 401) {
+          clearSession();
+          navigate("/");
+          return;
+        }
+        setError("Could not load your profile right now.");
+      }
+    };
 
-  if (!user) {
+    getProfile();
+  }, [navigate]);
+
+  if (error) {
     return (
-      <div className="min-h-screen flex justify-center items-center bg-slate-100">
-        <h1 className="text-xl font-semibold">
-          Loading Profile...
-        </h1>
+      <div className="page">
+        <div className="alert" role="alert">
+          <span aria-hidden="true">▲</span>
+          <span>{error}</span>
+        </div>
       </div>
     );
   }
 
+  if (!user) {
+    return (
+      <div className="page">
+        <div className="paper-card p-10">
+          <p className="mono text-[0.66rem] uppercase tracking-[0.2em] text-[color:var(--muted)]">
+            loading profile…
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const initials =
+    [user.first_name?.[0], user.last_name?.[0]].filter(Boolean).join("").toUpperCase() ||
+    user.username?.[0]?.toUpperCase();
+
+  const joined = new Date(user.createdAt).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+  const updated = new Date(user.updated_at).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
   return (
-    <div className="min-h-screen bg-slate-100 p-8">
-
-      <div className="max-w-5xl mx-auto">
-
-        {/* Top Card */}
-
-        <div className="bg-white rounded-3xl shadow-sm p-8">
-
-          <div className="flex flex-col md:flex-row items-center gap-8">
-
-            <div
-              className="
-                w-32
-                h-32
-                rounded-full
-                bg-gradient-to-r
-                from-blue-600
-                to-purple-600
-                flex
-                items-center
-                justify-center
-                text-white
-                text-5xl
-                font-bold
-              "
-            >
-              {user.username[0].toUpperCase()}
-            </div>
-
-            <div>
-
-              <h1 className="text-4xl font-bold text-slate-800">
-                {user.first_name} {user.last_name}
-              </h1>
-
-              <p className="text-slate-500 mt-2">
-                @{user.username}
-              </p>
-
-              <p className="text-slate-500">
-                {user.email}
-              </p>
-
-              <div className="mt-4">
-
-                {user.is_verified ? (
-                  <span className="bg-green-100 text-green-700 px-4 py-2 rounded-full text-sm">
-                    ✅ Verified Account
-                  </span>
-                ) : (
-                  <span className="bg-yellow-100 text-yellow-700 px-4 py-2 rounded-full text-sm">
-                    ⚠️ Email Not Verified
-                  </span>
-                )}
-
-              </div>
-
-            </div>
-
+    <div className="page">
+      <section className="ink-panel rise p-6 sm:p-9">
+        <div className="relative z-10 flex flex-col gap-6 sm:flex-row sm:items-center">
+          <div
+            className="grid h-24 w-24 flex-none place-items-center rounded-full border-2 border-[#f7f1e6] bg-[color:var(--gold)] text-3xl font-bold text-[#1b1714]"
+            aria-hidden="true"
+          >
+            {initials}
           </div>
 
-        </div>
-
-        {/* Info Cards */}
-
-        <div className="grid md:grid-cols-2 gap-6 mt-8">
-
-          <div className="bg-white rounded-2xl p-6 shadow-sm">
-
-            <h3 className="text-sm text-slate-500">
-              Username
-            </h3>
-
-            <p className="text-xl font-semibold mt-2">
-              {user.username}
+          <div className="min-w-0">
+            <p className="eyebrow eyebrow-on-ink">Your card</p>
+            <h1 className="mt-1.5 text-[2rem] leading-tight text-[#fdf7ec]">
+              {[user.first_name, user.last_name].filter(Boolean).join(" ") || user.username}
+            </h1>
+            <p className="mono mt-1 text-[0.68rem] uppercase tracking-[0.18em] text-[#b6a996]">
+              @{user.username} · joined {joined}
             </p>
 
-          </div>
-
-          <div className="bg-white rounded-2xl p-6 shadow-sm">
-
-            <h3 className="text-sm text-slate-500">
-              Email Address
-            </h3>
-
-            <p className="text-xl font-semibold mt-2 break-all">
-              {user.email}
-            </p>
-
-          </div>
-
-          <div className="bg-white rounded-2xl p-6 shadow-sm">
-
-            <h3 className="text-sm text-slate-500">
-              Account Created
-            </h3>
-
-            <p className="text-xl font-semibold mt-2">
-              {new Date(
-                user.createdAt
-              ).toLocaleDateString(
-                "en-IN",
-                {
-                    day:'numeric',
-                    month:'long',
-                    year:'numeric'
-                }
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {user.is_verified ? (
+                <span className="chip border-[#126e59] text-[#c8e8de]">verified</span>
+              ) : (
+                <span className="chip border-[#e0a324] text-[#f4d79a]">email not verified</span>
               )}
-            </p>
-
+              <span className="chip border-[rgba(247,241,230,0.28)] text-[#d8cdbd]">
+                {workspaceCount === null ? "counting desks" : `${workspaceCount} workspaces`}
+              </span>
+            </div>
           </div>
-
-          <div className="bg-white rounded-2xl p-6 shadow-sm">
-
-            <h3 className="text-sm text-slate-500">
-              Last Updated
-            </h3>
-
-            <p className="text-xl font-semibold mt-2">
-              {new Date(
-                user.updated_at
-              ).toLocaleDateString()}
-            </p>
-
-          </div>
-
         </div>
+      </section>
 
-        {/* Future SaaS Cards */}
-
-        <div className="grid md:grid-cols-3 gap-6 mt-8">
-
-          <div className="bg-white rounded-2xl p-6 shadow-sm text-center">
-
-            <h2 className="text-3xl font-bold">
-              📁
-            </h2>
-
-            <p className="mt-3 text-slate-500">
-              Workspaces
-            </p>
-
-            <h3 className="text-2xl font-bold mt-2">
-              --
-            </h3>
-
-          </div>
-
-          <div className="bg-white rounded-2xl p-6 shadow-sm text-center">
-
-            <h2 className="text-3xl font-bold">
-              📄
-            </h2>
-
-            <p className="mt-3 text-slate-500">
-              Documents
-            </p>
-
-            <h3 className="text-2xl font-bold mt-2">
-              --
-            </h3>
-
-          </div>
-
-          <div className="bg-white rounded-2xl p-6 shadow-sm text-center">
-
-            <h2 className="text-3xl font-bold">
-              🤖
-            </h2>
-
-            <p className="mt-3 text-slate-500">
-              AI Chats
-            </p>
-
-            <h3 className="text-2xl font-bold mt-2">
-              --
-            </h3>
-
-          </div>
-
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">Account</p>
+          <h2 className="mt-1">The details on file</h2>
         </div>
-
+        <button className="btn btn--ghost btn--sm" onClick={() => navigate("/dashboard")}>
+          ← Back to dashboard
+        </button>
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 stagger">
+        <InfoTile label="Username" value={user.username} />
+        <InfoTile label="Email" value={user.email} accent="var(--clay)" />
+        <InfoTile label="Full name" value={[user.first_name, user.last_name].filter(Boolean).join(" ") || "—"} />
+        <InfoTile label="Account created" value={joined} />
+        <InfoTile label="Last updated" value={updated} />
+        <InfoTile label="Workspaces" value={workspaceCount === null ? "—" : workspaceCount} accent="var(--jade)" />
+      </div>
+
+      <div className="stitched mt-8 flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+        <p className="text-xs leading-relaxed text-[color:var(--ink-soft)]">
+          Profiles are read-only for now — email and name changes land in a later version.
+        </p>
+        <button
+          className="btn btn--ghost btn--sm"
+          onClick={() => {
+            clearSession();
+            navigate("/");
+          }}
+        >
+          Sign out
+        </button>
+      </div>
     </div>
   );
 };

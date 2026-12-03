@@ -21,3 +21,4 @@ class DocumentChunker():
 
         chunks = splitter.split_documents(document)
         return chunks
+    

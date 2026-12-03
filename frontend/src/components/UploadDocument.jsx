@@ -1,174 +1,162 @@
-import React, { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
+
+const CloudIcon = () => (
+  <svg
+    width="46"
+    height="46"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M7 18a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17 9.5a3.5 3.5 0 0 1 .4 6.97" />
+    <path d="M12 21v-7" />
+    <path d="m9 16.5 3-3 3 3" />
+  </svg>
+);
 
 const UploadDocument = () => {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const fileInput = useRef(null);
 
   const [file, setFile] = useState(null);
-  const [title , setTitle] = useState("");
-  const token = localStorage.getItem("access");
+  const [title, setTitle] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
+  const pickFile = (selected) => {
+    if (!selected) return;
 
-  const uploadDocument = async () => {
-        if (!file) {
-          alert("Please select a file first");
-          return;
-        }
+    setFile(selected);
+    setError("");
+    if (!title.trim()) {
+      setTitle(selected.name.replace(/\.[^.]+$/, ""));
+    }
+  };
 
-        const formData = new FormData();
+  const uploadDocument = async (event) => {
+    event.preventDefault();
+    setError("");
 
-        formData.append("workspace", workspaceId);
-        formData.append("file", file);
-        formData.append("title",title)
+    if (!file) {
+      setError("Choose a file first.");
+      return;
+    }
 
-        try {
-          
+    const formData = new FormData();
+    formData.append("workspace", workspaceId);
+    formData.append("file", file);
+    formData.append("title", title.trim() || file.name);
 
-          await api.post(
-            "/documents/",
-            formData,
-          );
+    setSubmitting(true);
 
-          alert("Document uploaded successfully!");
-
-          navigate(`/workspace/${workspaceId}`);
-
-        } 
-        catch (error) {
-          console.error(error);
-          console.log(error.response.data)
-          alert("Failed to upload document");
-        }
+    try {
+      await api.post("documents/", formData);
+      navigate(`/workspace/${workspaceId}`);
+    } catch (requestError) {
+      if (requestError.response?.status === 401) {
+        navigate("/");
+        return;
+      }
+      setError("Upload failed. PDF, DOCX and TXT up to the server limit are supported.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center p-6">
-
-      <div className="w-full max-w-2xl bg-white rounded-3xl shadow-xl p-8">
-
-        <div className="text-center mb-8">
-
-          <h1 className="text-4xl font-bold text-gray-800">
-            📄 Upload Document
-          </h1>
-
-          <p className="text-gray-500 mt-2">
-            Upload PDF, DOCX or TXT files to your workspace
-          </p>
-
+    <div className="page">
+      <div className="section-head" style={{ marginTop: 0 }}>
+        <div>
+          <p className="eyebrow">New document</p>
+          <h2 className="mt-1">Feed the stack something to read</h2>
         </div>
-        <label
-          className="
-            block
-            border-2
-            border-dashed
-            border-blue-300
-            rounded-3xl
-            p-12
-            text-center
-            cursor-pointer
-            hover:border-blue-500
-            hover:bg-blue-50
-            transition-all
-          "
+        <button
+          className="btn btn--ghost btn--sm"
+          onClick={() => navigate(`/workspace/${workspaceId}`)}
         >
-          <div className="text-6xl mb-4">
-            ☁️
+          ← Back to workspace
+        </button>
+      </div>
+
+      <form onSubmit={uploadDocument} className="paper-card rise mx-auto max-w-2xl p-6 sm:p-8">
+        {error && (
+          <div className="alert mb-5" role="alert">
+            <span aria-hidden="true">▲</span>
+            <span>{error}</span>
           </div>
+        )}
 
-          <h2 className="text-xl font-semibold text-gray-700">
-            Click to Select File
-          </h2>
-
-          <p className="text-gray-500 mt-2">
-            Supported formats: PDF, DOCX, TXT
-          </p>
+        <label
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            pickFile(event.dataTransfer.files?.[0]);
+          }}
+          className="stitched flex cursor-pointer flex-col items-center gap-2 px-6 py-10 text-center transition"
+          style={{
+            background: dragging ? "rgba(224,163,36,0.14)" : "rgba(255,253,247,0.7)",
+            transform: dragging ? "translate(-2px,-2px)" : "none",
+          }}
+        >
+          <span className="text-[color:var(--clay)]">
+            <CloudIcon />
+          </span>
+          <span className="serif text-[1.05rem]">
+            {file ? file.name : "Drop a file here, or click to browse"}
+          </span>
+          <span className="mono text-[0.6rem] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+            {file ? `${(file.size / 1024).toFixed(1)} kb selected` : "pdf · docx · txt"}
+          </span>
 
           <input
+            ref={fileInput}
             type="file"
             accept=".pdf,.docx,.txt"
             className="hidden"
-            onChange={(e) => setFile(e.target.files[0])}
+            onChange={(event) => pickFile(event.target.files?.[0])}
           />
         </label>
-        <div className="mt-6">
-  <label className="block text-sm font-medium text-gray-700 mb-2">
-    Document Title
-  </label>
 
-  <input
-    type="text"
-    value={title}
-    onChange={(e) => setTitle(e.target.value)}
-    placeholder="Enter document title"
-    className="
-      w-full
-      border
-      border-gray-300
-      rounded-xl
-      px-4
-      py-3
-      focus:outline-none
-      focus:ring-2
-      focus:ring-blue-500
-    "
-  />
-</div>
-        {file && (
-          <div className="mt-6 bg-green-50 border border-green-200 rounded-2xl p-4">
-
-            <h3 className="font-semibold text-green-700">
-              Selected File
-            </h3>
-
-            <p className="mt-2 text-gray-700">
-              📄 {file.name}
-            </p>
-
-            <p className="text-sm text-gray-500 mt-1">
-              {(file.size / 1024).toFixed(2)} KB
-            </p>
-
-          </div>
-        )}
-        <div className="flex gap-4 mt-8">
-
-          <button
-            onClick={() => navigate(-1)}
-            className="
-              flex-1
-              py-3
-              rounded-xl
-              bg-gray-200
-              hover:bg-gray-300
-              font-medium
-            "
-          >
-            Cancel
-          </button>
-
-          <button
-            onClick={uploadDocument}
-            className="
-              flex-1
-              py-3
-              rounded-xl
-              bg-blue-600
-              hover:bg-blue-700
-              text-white
-              font-medium
-              disabled:opacity-50
-            "
-          >
-            upload
-          </button>
-
+        <div className="field mt-5">
+          <label className="field-label" htmlFor="document-title">
+            Document title
+          </label>
+          <input
+            id="document-title"
+            className="field-input"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Annual report 2025"
+          />
         </div>
 
-      </div>
-
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            className="btn btn--quiet btn--sm"
+            onClick={() => fileInput.current?.click()}
+          >
+            Choose another file
+          </button>
+          <button type="submit" className="btn btn--jade" disabled={submitting || !file}>
+            {submitting ? <span className="spinner" aria-hidden="true" /> : null}
+            {submitting ? "Uploading…" : "Upload document"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 };

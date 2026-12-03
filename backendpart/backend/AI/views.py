@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404
 
 from .models import ChatSession, ChatMessage
 from .serializers import ChatSerializer
-from .services.chat import ask_question
+from workspace.models import WorkspaceMembership
 
 
 class ChatView(APIView):
@@ -18,11 +18,15 @@ class ChatView(APIView):
 
     def post(self, request, workspace_id):
 
-        workspace = get_object_or_404(
-            Workspace,
-            id=workspace_id,
-            owner=request.user
-        )
+        workspace = get_object_or_404(Workspace, id=workspace_id)
+        if not WorkspaceMembership.objects.filter(
+            workspace=workspace,
+            user=request.user,
+        ).exists():
+            return Response(
+                {"detail": "You are not a member of this workspace."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         serializer = ChatSerializer(data=request.data)
 
@@ -30,10 +34,6 @@ class ChatView(APIView):
 
             question = serializer.validated_data['question']
             document_id = serializer.validated_data.get('document_id')
-
-            # =========================
-            # GET OR CREATE CHAT SESSION
-            # =========================
 
             session = ChatSession.objects.filter(
                 user=request.user,
@@ -46,52 +46,37 @@ class ChatView(APIView):
                     workspace=workspace
                 )
 
-            # =========================
-            # SAVE USER MESSAGE
-            # =========================
-
             ChatMessage.objects.create(
                 session=session,
                 role="user",
                 content=question
             )
 
-            # =========================
-            # VERIFY DOCUMENT
-            # =========================
-
             if document_id is not None:
-
                 get_object_or_404(
                     Documents,
                     id=document_id,
                     workspace_id=workspace_id,
-                    uploadedby=request.user
                 )
 
-            # =========================
-            # ASK RAG
-            # =========================
+            history = list(
+                session.messages.order_by('created_at').values_list('role', 'content')
+            )[:-1]
+
+            from .services.chat import ask_question
 
             answer = ask_question(
                 workspace_id=workspace_id,
                 question=question,
-                document_id=document_id
+                document_id=document_id,
+                history=history
             )
-
-            # =========================
-            # SAVE ASSISTANT MESSAGE
-            # =========================
 
             ChatMessage.objects.create(
                 session=session,
                 role="assistant",
                 content=answer
             )
-
-            # =========================
-            # RESPONSE
-            # =========================
 
             return Response(
                 {

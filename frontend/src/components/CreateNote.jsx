@@ -1,88 +1,110 @@
-import React from 'react'
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
 
-import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-
-
-
 const CreateNote = () => {
-    const {workspaceId} = useParams();
+  const { workspaceId } = useParams();
+  const navigate = useNavigate();
 
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-    const navigate = useNavigate();
-    const [data , setData] = useState([]);
+  const handleCreateNote = async (event) => {
+    event.preventDefault();
+    setError("");
 
-    const [title, setTitle] = useState("");
-    const [content , setContent] = useState("")
-    
-    const handleCreateNote = async ()=>{
-        try{
-
-            const response = await api.post("/notes/",
-                {
-                    workspace : workspaceId,
-                    title,
-                    content
-                }
-               
-            );
-            console.log(response)
-            setData(prev => [...prev , response.data]);
-            setTitle("");
-            setContent("");
-
-
-        }
-        catch(error){
-            console.log(error)
-
-        }
-
+    if (!title.trim()) {
+      setError("A note needs a title.");
+      return;
     }
 
+    setSubmitting(true);
 
+    try {
+      await api.post("notes/", {
+        workspace: workspaceId,
+        title: title.trim(),
+        content,
+      });
+
+      navigate(`/workspace/${workspaceId}`);
+    } catch (requestError) {
+      if (requestError.response?.status === 401) {
+        navigate("/");
+        return;
+      }
+      setError("That note could not be saved. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
-    <div>
-            <div className="p-8">
-            <div className="flex flex-col gap-3 mb-8">
-
-                <input
-                    required
-                    type="text"
-                    placeholder="Note Title"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="border p-3 rounded-lg"
-                />
-
-                <textarea
-                    placeholder="Note content"
-                    value={content}
-                    onChange={(e) => setContent(e.target.value)}
-                    className="border p-3 rounded-lg"
-                    rows="4"
-                />
-
-                <button
-                    onClick={async ()=>{
-                       await handleCreateNote();
-                        navigate(`/workspace/${workspaceId}`)
-                        
-                    }}
-                    
-
-                    className="bg-blue-500 text-white p-3 rounded-lg"
-                >
-                    Create Note
-                </button>
-
-            </div>
+    <div className="page">
+      <div className="section-head" style={{ marginTop: 0 }}>
+        <div>
+          <p className="eyebrow">New note</p>
+          <h2 className="mt-1">Write it down before it evaporates</h2>
         </div>
+        <button
+          className="btn btn--ghost btn--sm"
+          onClick={() => navigate(`/workspace/${workspaceId}`)}
+        >
+          ← Back to workspace
+        </button>
+      </div>
 
+      <form onSubmit={handleCreateNote} className="paper-card rise mx-auto max-w-2xl p-6 sm:p-8">
+        {error && (
+          <div className="alert mb-5" role="alert">
+            <span aria-hidden="true">▲</span>
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-4">
+          <div className="field">
+            <label className="field-label" htmlFor="note-title">
+              Title
+            </label>
+            <input
+              id="note-title"
+              className="field-input"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="Interview takeaways — 24 Oct"
+              autoFocus
+            />
+          </div>
+
+          <div className="field">
+            <label className="field-label" htmlFor="note-content">
+              Content
+            </label>
+            <textarea
+              id="note-content"
+              className="field-input min-h-[220px] resize-y leading-relaxed"
+              value={content}
+              onChange={(event) => setContent(event.target.value)}
+              placeholder="Paste rough thoughts. You can tidy them later — that is what the space is for."
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <span className="mono text-[0.6rem] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+              {content.trim() ? `${content.trim().split(/\s+/).length} words` : "empty note"}
+            </span>
+            <button type="submit" className="btn btn--accent" disabled={submitting}>
+              {submitting ? <span className="spinner" aria-hidden="true" /> : null}
+              {submitting ? "Saving…" : "Save note"}
+            </button>
+          </div>
+        </div>
+      </form>
     </div>
-  )
-}
+  );
+};
 
-export default CreateNote
+export default CreateNote;

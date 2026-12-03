@@ -5,14 +5,39 @@ from AI.retriever.retriever import get_retriever
 
 class RAGpipeline:
 
-    def __init__(self, vectorstore, document_id=None):
+    def __init__(self, vectorstore, document_id=None, workspace_id=None):
         self.llm = get_llm()
-        self.retriver = get_retriever(vectorstore, document_id)
+        self.retriver = get_retriever(
+            vectorstore,
+            document_id=document_id,
+            workspace_id=workspace_id
+        )
         self.prompt = get_prompt()
+
+    def _normalize_history(self, history=None):
+        if not history:
+            return "No previous conversation history."
+
+        formatted = []
+        for entry in history:
+            if isinstance(entry, dict):
+                role = entry.get("role", "user")
+                content = entry.get("content", "")
+            elif isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                role, content = entry
+            else:
+                continue
+
+            formatted.append(f"{str(role).title()}: {content}")
+
+        return "\n".join(formatted) if formatted else "No previous conversation history."
 
     def ask(self, question, history=None):
 
-        docs = self.retriver.invoke(question)
+        try:
+            docs = self.retriver.invoke(question)
+        except Exception:
+            docs = []
 
         print("\n========== RETRIEVED DOCUMENTS ==========")
 
@@ -28,13 +53,13 @@ class RAGpipeline:
             [doc.page_content for doc in docs]
         )
 
-        if history is None:
-            history = []
+        if not context.strip():
+            context = "No relevant document context was retrieved for this query."
 
         final_prompt = self.prompt.invoke({
             "context": context,
             "question": question,
-            "history": history
+            "history": self._normalize_history(history)
         })
 
         response = self.llm.invoke(final_prompt)

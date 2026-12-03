@@ -1,17 +1,16 @@
-import React from "react";
 import { Outlet } from "react-router-dom";
 import Navbar from "./Navbar";
 
 const Mainlayout = () => {
   return (
-    <div className="min-h-screen bg-slate-100">
-
+    <div className="app-shell">
       <Navbar />
 
-      <div className="pt-20 px-6">
+      <main className="flex-1">
         <Outlet />
-      </div>
+      </main>
 
+      <p className="footer-note">ThinkStack · notes, documents, answers — in one stack</p>
     </div>
   );
 };

@@ -1,564 +1,213 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
 
+const WELCOME = {
+  id: 1,
+  role: "assistant",
+  content:
+    "Hi — I have read this document. Ask me anything about it and I will quote the parts that matter.",
+};
+
 const Chat = () => {
+  const navigate = useNavigate();
+  const { workspaceId, documentId } = useParams();
 
-    const navigate = useNavigate();
+  const [document, setDocument] = useState(null);
+  const [messages, setMessages] = useState([WELCOME]);
+  const [question, setQuestion] = useState("");
+  const [loading, setLoading] = useState(false);
 
-    const { workspaceId, documentId } = useParams();
+  const messagesEndRef = useRef(null);
 
-    const [document, setDocument] = useState(null);
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, loading]);
 
-    const [messages, setMessages] = useState([
-        {
-            id: 1,
-            role: "assistant",
-            content:
-                "Hi! 👋 I’m ready to answer questions about this document. Ask me anything about its content."
+  useEffect(() => {
+    const getDocument = async () => {
+      try {
+        const response = await api.get(
+          `/documents/workspace/${workspaceId}/document/${documentId}/`
+        );
+        setDocument(response.data);
+      } catch (requestError) {
+        if (requestError.response?.status === 401) {
+          navigate("/");
         }
+      }
+    };
+
+    getDocument();
+  }, [workspaceId, documentId, navigate]);
+
+  const SendQuestion = async () => {
+    const trimmedQuestion = question.trim();
+
+    if (!trimmedQuestion || loading) return;
+
+    setMessages((current) => [
+      ...current,
+      { id: Date.now(), role: "user", content: trimmedQuestion },
     ]);
+    setQuestion("");
+    setLoading(true);
 
-    const [question, setQuestion] = useState("");
-    const [loading, setLoading] = useState(false);
-
-    const messagesEndRef = useRef(null);
-
-
-    // =========================
-    // GET DOCUMENT DETAILS
-    // =========================
-
-    const GetDocument = async () => {
-
-        try {
-
-            const response = await api.get(
-                `/documents/workspace/${workspaceId}/document/${documentId}/`
-            );
-
-            setDocument(response.data);
-
-        } catch (error) {
-
-            console.log("Document fetch error:", error);
-
-        }
-
-    };
-
-
-    // =========================
-    // AUTO SCROLL
-    // =========================
-
-    useEffect(() => {
-
-        messagesEndRef.current?.scrollIntoView({
-            behavior: "smooth"
-        });
-
-    }, [messages, loading]);
-
-
-    // =========================
-    // LOAD DOCUMENT
-    // =========================
-
-    useEffect(() => {
-
-        GetDocument();
-
-    }, [workspaceId, documentId]);
-
-
-    // =========================
-    // SEND QUESTION
-    // =========================
-
-    const SendQuestion = async () => {
-
-        const trimmedQuestion = question.trim();
-
-        if (!trimmedQuestion || loading) {
-            return;
-        }
-
-
-        // Add user message immediately
-
-        const userMessage = {
-            id: Date.now(),
-            role: "user",
-            content: trimmedQuestion
-        };
-
-        setMessages(prev => [
-            ...prev,
-            userMessage
-        ]);
-
-        setQuestion("");
-        setLoading(true);
-
-
-        try {
-
-const response = await api.post(
-    `/AI/workspace/${workspaceId}/chat/`,
-    {
+    try {
+      const response = await api.post(`/AI/workspace/${workspaceId}/chat/`, {
         question: trimmedQuestion,
-        document_id: Number(documentId)
+        document_id: Number(documentId),
+      });
+
+      setMessages((current) => [
+        ...current,
+        { id: Date.now() + 1, role: "assistant", content: response.data.answer },
+      ]);
+    } catch {
+      setMessages((current) => [
+        ...current,
+        {
+          id: Date.now() + 1,
+          role: "assistant",
+          content: "That question did not go through. Please try asking again.",
+        },
+      ]);
+    } finally {
+      setLoading(false);
     }
-);
-
-
-            const assistantMessage = {
-                id: Date.now() + 1,
-                role: "assistant",
-                content:
-                    response.data.answer
-            };
-
-
-            setMessages(prev => [
-                ...prev,
-                assistantMessage
-            ]);
-
-
-        } catch (error) {
-
-            console.log("Chat error:", error);
-
-
-            const errorMessage = {
-                id: Date.now() + 1,
-                role: "assistant",
-                content:
-                    "Sorry, I couldn't process that question. Please try again."
-            };
-
-
-            setMessages(prev => [
-                ...prev,
-                errorMessage
-            ]);
-
-        } finally {
-
-            setLoading(false);
-
-        }
-
-    };
-
-
-    // =========================
-    // ENTER TO SEND
-    // =========================
-
-    const HandleKeyDown = (event) => {
-
-        if (
-            event.key === "Enter" &&
-            !event.shiftKey
-        ) {
-
-            event.preventDefault();
-
-            SendQuestion();
-
-        }
-
-    };
-
-
-    return (
-
-        <div className="min-h-screen bg-slate-100 flex flex-col">
-
-            {/* ================= HEADER ================= */}
-
-            <div className="
-                bg-white
-                border-b
-                border-slate-200
-                px-6
-                py-4
-                flex
-                items-center
-                justify-between
-                shadow-sm
-            ">
-
-                <div className="flex items-center gap-4">
-
-                    {/* Back button */}
-
-                    <button
-                        onClick={() =>
-                            navigate(
-                                `/workspace/${workspaceId}`
-                            )
-                        }
-                        className="
-                            w-10
-                            h-10
-                            rounded-xl
-                            border
-                            border-slate-200
-                            hover:bg-slate-100
-                            flex
-                            items-center
-                            justify-center
-                            text-lg
-                            transition
-                        "
-                    >
-                        ←
-                    </button>
-
-
-                    {/* Document icon */}
-
-                    <div className="
-                        w-11
-                        h-11
-                        rounded-xl
-                        bg-blue-100
-                        flex
-                        items-center
-                        justify-center
-                        text-xl
-                    ">
-                        📄
-                    </div>
-
-
-                    {/* Document name */}
-
-                    <div>
-
-                        <h1 className="
-                            font-bold
-                            text-slate-800
-                            text-lg
-                        ">
-                            {document?.title || "Document Chat"}
-                        </h1>
-
-                        <p className="
-                            text-sm
-                            text-slate-500
-                        ">
-                            Ask questions about this document
-                        </p>
-
-                    </div>
-
-                </div>
-
-
-                {/* AI status */}
-
-                <div className="
-                    hidden
-                    sm:flex
-                    items-center
-                    gap-2
-                    text-sm
-                    text-slate-500
-                ">
-
-                    <span className="
-                        w-2
-                        h-2
-                        bg-emerald-500
-                        rounded-full
-                    "></span>
-
-                    AI Ready
-
-                </div>
-
-            </div>
-
-
-            {/* ================= CHAT AREA ================= */}
-
-            <div className="
-                flex-1
-                w-full
-                max-w-5xl
-                mx-auto
-                px-4
-                sm:px-6
-                py-6
-                flex
-                flex-col
-            ">
-
-                {/* Messages */}
-
-                <div className="
-                    flex-1
-                    space-y-6
-                    overflow-y-auto
-                    pb-6
-                ">
-
-                    {messages.map((message) => (
-
-                        <div
-                            key={message.id}
-                            className={`
-                                flex
-                                ${
-                                    message.role === "user"
-                                        ? "justify-end"
-                                        : "justify-start"
-                                }
-                            `}
-                        >
-
-                            <div className={`
-                                flex
-                                gap-3
-                                max-w-[85%]
-                                sm:max-w-[75%]
-                                ${
-                                    message.role === "user"
-                                        ? "flex-row-reverse"
-                                        : "flex-row"
-                                }
-                            `}>
-
-                                {/* Avatar */}
-
-                                <div className={`
-                                    shrink-0
-                                    w-9
-                                    h-9
-                                    rounded-full
-                                    flex
-                                    items-center
-                                    justify-center
-                                    text-sm
-                                    ${
-                                        message.role === "user"
-                                            ? "bg-slate-800 text-white"
-                                            : "bg-blue-600 text-white"
-                                    }
-                                `}>
-
-                                    {message.role === "user"
-                                        ? "You"
-                                        : "AI"
-                                    }
-
-                                </div>
-
-
-                                {/* Message */}
-
-                                <div className={`
-                                    px-4
-                                    py-3
-                                    rounded-2xl
-                                    whitespace-pre-wrap
-                                    leading-relaxed
-                                    text-sm
-                                    ${
-                                        message.role === "user"
-                                            ? `
-                                                bg-slate-800
-                                                text-white
-                                                rounded-tr-md
-                                            `
-                                            : `
-                                                bg-white
-                                                text-slate-700
-                                                border
-                                                border-slate-200
-                                                shadow-sm
-                                                rounded-tl-md
-                                            `
-                                    }
-                                `}>
-
-                                    {message.content}
-
-                                </div>
-
-                            </div>
-
-                        </div>
-
-                    ))}
-
-
-                    {/* ================= THINKING ================= */}
-
-                    {loading && (
-
-                        <div className="flex justify-start">
-
-                            <div className="
-                                flex
-                                gap-3
-                                items-center
-                            ">
-
-                                <div className="
-                                    w-9
-                                    h-9
-                                    rounded-full
-                                    bg-blue-600
-                                    text-white
-                                    flex
-                                    items-center
-                                    justify-center
-                                    text-sm
-                                ">
-                                    AI
-                                </div>
-
-
-                                <div className="
-                                    bg-white
-                                    border
-                                    border-slate-200
-                                    shadow-sm
-                                    px-5
-                                    py-4
-                                    rounded-2xl
-                                    rounded-tl-md
-                                    flex
-                                    gap-1
-                                    items-center
-                                ">
-
-                                    <span className="
-                                        w-2
-                                        h-2
-                                        bg-slate-400
-                                        rounded-full
-                                        animate-bounce
-                                    "></span>
-
-                                    <span className="
-                                        w-2
-                                        h-2
-                                        bg-slate-400
-                                        rounded-full
-                                        animate-bounce
-                                        [animation-delay:150ms]
-                                    "></span>
-
-                                    <span className="
-                                        w-2
-                                        h-2
-                                        bg-slate-400
-                                        rounded-full
-                                        animate-bounce
-                                        [animation-delay:300ms]
-                                    "></span>
-
-                                </div>
-
-                            </div>
-
-                        </div>
-
-                    )}
-
-
-                    <div ref={messagesEndRef} />
-
-                </div>
-
-
-                {/* ================= INPUT ================= */}
-
-                <div className="
-                    bg-white
-                    border
-                    border-slate-200
-                    rounded-2xl
-                    shadow-lg
-                    p-3
-                ">
-
-                    <div className="flex items-end gap-3">
-
-                        <textarea
-                            value={question}
-                            onChange={(event) =>
-                                setQuestion(event.target.value)
-                            }
-                            onKeyDown={HandleKeyDown}
-                            disabled={loading}
-                            rows={1}
-                            placeholder="Ask anything about this document..."
-                            className="
-                                flex-1
-                                resize-none
-                                outline-none
-                                px-3
-                                py-3
-                                text-slate-700
-                                placeholder:text-slate-400
-                                disabled:bg-slate-50
-                            "
-                        />
-
-
-                        <button
-                            onClick={SendQuestion}
-                            disabled={
-                                loading ||
-                                !question.trim()
-                            }
-                            className="
-                                w-11
-                                h-11
-                                rounded-xl
-                                bg-blue-600
-                                hover:bg-blue-700
-                                disabled:bg-slate-300
-                                disabled:cursor-not-allowed
-                                text-white
-                                flex
-                                items-center
-                                justify-center
-                                transition
-                                shrink-0
-                            "
-                        >
-                            ➤
-                        </button>
-
-                    </div>
-
-
-                    <p className="
-                        text-xs
-                        text-slate-400
-                        px-3
-                        pt-2
-                    ">
-                        Press Enter to send · Shift + Enter for a new line
-                    </p>
-
-                </div>
-
-            </div>
-
+  };
+
+  const HandleKeyDown = (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      SendQuestion();
+    }
+  };
+
+  return (
+    <div className="page flex min-h-[calc(100vh-8rem)] flex-col">
+      <div className="paper-card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            onClick={() => navigate(`/workspace/${workspaceId}`)}
+            className="btn btn--ghost btn--sm"
+            aria-label="Back to workspace"
+          >
+            ←
+          </button>
+
+          <div className="min-w-0">
+            <p className="mono text-[0.58rem] uppercase tracking-[0.18em] text-[color:var(--muted)]">
+              asking
+            </p>
+            <h1 className="truncate text-[1.05rem] leading-tight">
+              {document?.title || "Document chat"}
+            </h1>
+          </div>
         </div>
 
-    );
+        <span className="chip chip--live">assistant ready</span>
+      </div>
 
+      <div className="mt-4 flex flex-1 flex-col gap-4">
+        <div className="flex-1 space-y-4 overflow-y-auto pb-2">
+          {messages.map((message) => {
+            const isUser = message.role === "user";
+
+            return (
+              <div
+                key={message.id}
+                className={`flex gap-2.5 ${isUser ? "justify-end" : "justify-start"}`}
+              >
+                <div
+                  className={`order-2 flex max-w-[85%] gap-2.5 sm:max-w-[72%] ${
+                    isUser ? "flex-row-reverse" : "flex-row"
+                  }`}
+                >
+                  <div
+                    className="order-2 grid h-8 w-8 flex-none place-items-center rounded-full border-[1.5px] border-[color:var(--ink)] text-[0.6rem] font-bold uppercase"
+                    style={{
+                      background: isUser ? "var(--ink)" : "var(--gold)",
+                      color: isUser ? "#fffaf0" : "var(--ink)",
+                    }}
+                    aria-hidden="true"
+                  >
+                    {isUser ? "you" : "ts"}
+                  </div>
+
+                  <div
+                    className="order-1 whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-relaxed"
+                    style={
+                      isUser
+                        ? {
+                            background: "var(--ink)",
+                            color: "#fdf7ec",
+                            borderTopRightRadius: 6,
+                          }
+                        : {
+                            background: "var(--card)",
+                            color: "var(--ink-soft)",
+                            border: "1.5px solid color-mix(in srgb, var(--ink) 16%, transparent)",
+                            borderTopLeftRadius: 6,
+                          }
+                    }
+                  >
+                    {message.content}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          {loading && (
+            <div className="flex items-center gap-2.5">
+              <div className="grid h-8 w-8 flex-none place-items-center rounded-full border-[1.5px] border-[color:var(--ink)] bg-[color:var(--gold)] text-[0.6rem] font-bold uppercase">
+                ts
+              </div>
+              <div className="flex items-center gap-1.5 rounded-2xl border-[1.5px] border-[color:rgba(27,23,20,0.16)] bg-[color:var(--card)] px-5 py-4">
+                {[0, 150, 300].map((delay) => (
+                  <span
+                    key={delay}
+                    className="h-1.5 w-1.5 animate-bounce rounded-full bg-[color:var(--muted)]"
+                    style={{ animationDelay: `${delay}ms` }}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div ref={messagesEndRef} />
+        </div>
+
+        <div className="paper-card p-3">
+          <div className="flex items-end gap-2.5">
+            <textarea
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={HandleKeyDown}
+              disabled={loading}
+              rows={1}
+              placeholder="Ask anything about this document…"
+              className="field-input max-h-40 min-h-[46px] flex-1 resize-none border-transparent bg-transparent focus:shadow-none"
+            />
+
+            <button
+              onClick={SendQuestion}
+              disabled={loading || !question.trim()}
+              className="btn btn--accent h-[46px] w-[46px] flex-none p-0 text-lg"
+              aria-label="Send question"
+            >
+              ➤
+            </button>
+          </div>
+
+          <p className="mono px-2 pt-2 text-[0.56rem] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+            enter to send · shift + enter for a new line
+          </p>
+        </div>
+      </div>
+    </div>
+  );
 };
 
 export default Chat;

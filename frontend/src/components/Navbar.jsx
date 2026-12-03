@@ -1,198 +1,74 @@
-import React from 'react'
-import api from '../api/axios';
-import { useState , useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import api, { clearSession } from "../api/axios";
 
 const Navbar = () => {
+  const navigate = useNavigate();
+  const [user, setUser] = useState(null);
 
-     const navigate = useNavigate()
-    
-        const [User , setUser] = useState([]);
+  useEffect(() => {
+    const getUser = async () => {
+      try {
+        const response = await api.get("account/profile/");
+        setUser(response.data.data);
+      } catch (error) {
+        if (error.response?.status === 401) {
+          navigate("/");
+        }
+      }
+    };
 
-        const getUser = async ()=>{
-            const response = await api.get('/account/profile/')
-            setUser(response.data.data)
-    
-            }
+    getUser();
+  }, [navigate]);
 
+  const logout = () => {
+    clearSession();
+    navigate("/");
+  };
 
-            
-                useEffect(() => {
-            
-                    getUser();
-            
-                }, []);
-
-
-
-
+  const initials = [user?.first_name?.[0], user?.last_name?.[0]]
+    .filter(Boolean)
+    .join("")
+    .toUpperCase() || user?.username?.[0]?.toUpperCase() || "?";
 
   return (
+    <nav className="topbar">
+      <Link to="/dashboard" className="flex items-center gap-3 no-underline">
+        <span className="brand-mark">T</span>
+        <span className="leading-tight">
+          <span className="serif block text-[1.05rem] font-semibold">ThinkStack</span>
+          <span className="mono block text-[0.56rem] uppercase tracking-[0.2em] text-[color:var(--muted)]">
+            workspace for thinkers
+          </span>
+        </span>
+      </Link>
 
-<nav
-  className="
-    sticky
-    top-0
-    z-50
-    mx-3 md:mx-6
-    mt-4
-    bg-white/80
-    backdrop-blur-lg
-    border
-    border-slate-200
-    rounded-3xl
-    shadow-sm
-  "
->
-  <div
-    className="
-      flex
-      flex-col
-      md:flex-row
-      md:justify-between
-      md:items-center
-      gap-4
-      px-4
-      md:px-8
-      py-4
-    "
-  >
+      <div className="ml-auto flex flex-wrap items-center gap-1.5">
+        <Link to="/dashboard" className="nav-link">
+          Dashboard
+        </Link>
+        <Link to="/Create-Workspace" className="nav-link">
+          New workspace
+        </Link>
 
-    {/* Logo */}
+        <button onClick={() => navigate("/dashboard/Userprofile")} className="user-chip">
+          <span className="avatar">{initials}</span>
+          <span className="hidden text-left leading-tight sm:block">
+            <span className="block text-[0.82rem] font-semibold">
+              {user?.username || "loading…"}
+            </span>
+            <span className="mono block text-[0.56rem] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+              profile
+            </span>
+          </span>
+        </button>
 
-    <div className="flex items-center gap-3">
-
-      <div
-        className="
-          w-12
-          h-12
-          rounded-2xl
-          bg-gradient-to-r
-          from-blue-600
-          to-purple-600
-          flex
-          items-center
-          justify-center
-          text-white
-          text-xl
-          font-bold
-          shadow-md
-          shrink-0
-        "
-      >
-        T
+        <button onClick={logout} className="btn btn--ghost btn--sm">
+          Sign out
+        </button>
       </div>
+    </nav>
+  );
+};
 
-      <div>
-        <h1 className="text-xl md:text-2xl font-bold text-slate-800">
-          ThinkStack
-        </h1>
-
-        <p className="text-xs md:text-sm text-slate-500">
-          AI Workspace Platform
-        </p>
-      </div>
-
-    </div>
-
-    {/* Right Side */}
-
-    <div
-      className="
-        flex
-        flex-col
-        sm:flex-row
-        items-stretch
-        sm:items-center
-        gap-3
-      "
-    >
-
-      <button
-        onClick={() => navigate("/Create-Workspace")}
-        className="
-          bg-gradient-to-r
-          from-blue-600
-          to-purple-600
-          hover:opacity-90
-          text-white
-          px-5
-          py-3
-          rounded-2xl
-          font-medium
-          shadow-md
-          transition
-          w-full
-          sm:w-auto
-        "
-      >
-        + Workspace
-      </button>
-
-      <div
-        onClick={() => navigate("dashboard/Userprofile")}
-        className="
-          flex
-          items-center
-          gap-3
-          bg-slate-50
-          px-3
-          py-2
-          rounded-2xl
-          border
-          border-slate-200
-          cursor-pointer
-          hover:bg-slate-100
-          transition
-        "
-      >
-
-        <div
-          className="
-            w-11
-            h-11
-            rounded-full
-            bg-gradient-to-r
-            from-blue-500
-            to-purple-600
-            flex
-            items-center
-            justify-center
-            text-white
-            font-bold
-            shrink-0
-          "
-        >
-          {User?.username?.[0]?.toUpperCase()}
-        </div>
-
-        <div className="min-w-0">
-
-          <p
-            className="
-              font-semibold
-              text-slate-800
-              truncate
-              max-w-[120px]
-            "
-          >
-            {User?.username}
-          </p>
-
-          <p className="text-xs text-slate-500">
-            Personal Workspace
-          </p>
-
-        </div>
-
-      </div>
-
-    </div>
-
-  </div>
-</nav>
-
-  )
-}
-
-export default Navbar
+export default Navbar;

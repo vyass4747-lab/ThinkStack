@@ -3,8 +3,11 @@
 # ==========================
 Django>=5.2
 djangorestframework
+djangorestframework-simplejwt
 django-cors-headers
+mysqlclient
 python-dotenv
+dj-database-url
 
 # ==========================
 # AI / LangChain

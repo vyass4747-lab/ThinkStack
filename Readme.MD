@@ -30,6 +30,36 @@ question-answering platform built with Django, React and RAG.
 - ChromaDB
 - Embeddings
 
+## Running locally
+
+Backend (from `backendpart/backend`, with the project virtualenv activated):
+
+```bash
+python manage.py migrate
+python manage.py runserver 127.0.0.1:8000
+```
+
+Frontend (from `frontend`):
+
+```bash
+npm install
+npm run dev
+```
+
+The SPA talks to `http://127.0.0.1:8000/` by default; set `VITE_API_URL` to point it
+somewhere else. Django only accepts browser origins listed in `CORS_ALLOWED_ORIGINS`
+(`localhost:5173` and `127.0.0.1:5173` by default). If you open the app on a different
+origin, add it there **and restart the Django server** — settings are read at startup.
+
+## Tests
+
+The default settings point at MySQL and the application user is not allowed to create
+databases, so the test suite runs against in-memory SQLite:
+
+```bash
+python manage.py test accounts --settings=config.test_settings
+```
+
 ## RAG Architecture
 
 Document
