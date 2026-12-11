@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/axios";
+import { Button, Icon } from "./ui";
 
 const CreateWorkspace = () => {
   const navigate = useNavigate();
@@ -40,66 +41,57 @@ const CreateWorkspace = () => {
   };
 
   return (
-    <div className="page">
+    <div className="page form-page">
       <div className="section-head" style={{ marginTop: 0 }}>
         <div>
-          <p className="eyebrow">New workspace</p>
-          <h2 className="mt-1">A desk for one idea</h2>
+          <p className="page-eyebrow">New workspace</p>
+          <h1>A desk for one idea</h1>
         </div>
-        <button className="btn btn--ghost btn--sm" onClick={() => navigate("/dashboard")}>
-          ← Cancel
-        </button>
+        <Button variant="ghost" onClick={() => navigate("/dashboard")}>
+          <Icon name="chevron" size={16} className="is-flipped" /> Cancel
+        </Button>
       </div>
 
-      <form onSubmit={handleCreateWorkspace} className="paper-card rise mx-auto max-w-2xl p-6 sm:p-8">
-        <p className="text-sm leading-relaxed text-[color:var(--ink-soft)]">
+      <form onSubmit={handleCreateWorkspace} className="form-card">
+        <p className="form-card__intro">
           Worth naming well — the title shows up on your dashboard, and the description is
           the first thing future-you reads when opening it months later.
         </p>
 
         {error && (
-          <div className="alert mt-5" role="alert">
-            <span aria-hidden="true">▲</span>
-            <span>{error}</span>
-          </div>
+          <div className="page-alert" role="alert">{error}</div>
         )}
 
-        <div className="mt-6 flex flex-col gap-4">
-          <div className="field">
-            <label className="field-label" htmlFor="workspace-title">
-              Title
-            </label>
+        <div className="dashboard-layout__main" style={{ gap: "1rem", marginTop: "1rem" }}>
+          <div className="form-field">
+            <label htmlFor="workspace-title">Title</label>
             <input
               id="workspace-title"
-              className="field-input"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="Thesis chapter 3 — sources"
+              placeholder="Platform architecture"
               autoFocus
             />
           </div>
 
-          <div className="field">
-            <label className="field-label" htmlFor="workspace-description">
-              Description
-            </label>
+          <div className="form-field">
+            <label htmlFor="workspace-description">Description</label>
             <textarea
               id="workspace-description"
-              className="field-input min-h-[130px] resize-y"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              placeholder="What lives in here, and what do you want to get out of it?"
+              placeholder="What lives in this workspace?"
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <span className="mono text-[0.6rem] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+          <div className="form-footer">
+            <small>
               {title.length}/200 characters
-            </span>
-            <button type="submit" className="btn btn--accent" disabled={submitting}>
-              {submitting ? <span className="spinner" aria-hidden="true" /> : null}
+            </small>
+            <Button type="submit" disabled={submitting}>
+              <Icon name="workspace" size={16} />
               {submitting ? "Building…" : "Create workspace"}
-            </button>
+            </Button>
           </div>
         </div>
       </form>

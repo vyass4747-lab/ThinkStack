@@ -11,6 +11,7 @@ import UserProfile from "./components/UserProfile.jsx";
 import Mainlayout from "./components/Mainlayout.jsx";
 import Chat from "./components/Chat.jsx";
 import Discussion from "./components/Discussion.jsx";
+import NotificationCenter from "./components/NotificationCenter.jsx";
 
 const hasToken = () => {
   const token = localStorage.getItem("access");
@@ -41,6 +42,7 @@ function App() {
         >
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/dashboard/Userprofile" element={<UserProfile />} />
+          <Route path="/notifications" element={<NotificationCenter />} />
           <Route path="/workspace/:workspaceId" element={<Workspace />} />
           <Route path="/Create-Workspace" element={<CreateWorkspace />} />
           <Route path="/workspace/:workspaceId/upload-document" element={<UploadDocument />} />

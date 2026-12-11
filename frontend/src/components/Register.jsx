@@ -4,6 +4,7 @@ import api, { saveSession } from "../api/axios";
 import AuthShell from "./AuthShell";
 import PasswordInput from "./PasswordInput";
 import { scorePassword, strengthLabels } from "../lib/password";
+import { Button, Icon } from "./ui";
 
 const SERVER_FIELD_MAP = {
   first_name: "firstName",
@@ -59,10 +60,7 @@ const validate = ({ firstName, lastName, email, username, password, confirmPassw
 
 const FieldError = ({ children }) =>
   children ? (
-    <p className="field-error">
-      <span aria-hidden="true">▲</span>
-      {children}
-    </p>
+    <p className="auth-field__error">{children}</p>
   ) : null;
 
 const Register = () => {
@@ -135,21 +133,20 @@ const Register = () => {
       highlight="actually matter."
       copy="One handle, one address, and a workspace that keeps your notes, documents and AI threads together. No credit card, no noise."
     >
-      <div className="stagger">
+      <div className="auth-form">
         <header>
-          <p className="eyebrow">New here</p>
-          <h2 className="mt-2 text-[1.7rem] leading-tight">Make your workspace</h2>
-          <p className="mt-2 text-sm text-[color:var(--ink-soft)]">
+          <p className="page-eyebrow">New here</p>
+          <h2>Make your workspace</h2>
+          <p>
             Already stacking?{" "}
-            <Link to="/" className="link-underline">
+            <Link to="/" className="auth-link">
               Sign in instead
             </Link>
           </p>
         </header>
 
         {generalErrors.length > 0 && (
-          <div className="alert mt-5" role="alert">
-            <span aria-hidden="true">▲</span>
+          <div className="page-alert" role="alert">
             <div>
               {generalErrors.length === 1 ? (
                 generalErrors[0]
@@ -164,15 +161,13 @@ const Register = () => {
           </div>
         )}
 
-        <form onSubmit={handleRegister} className="mt-6 flex flex-col gap-4" noValidate>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="field">
-              <label className="field-label" htmlFor="firstName">
-                First name
-              </label>
+        <form onSubmit={handleRegister} className="auth-form__fields" noValidate>
+          <div className="auth-form__two-column">
+            <div className="auth-field">
+              <label htmlFor="firstName">First name</label>
               <input
                 id="firstName"
-                className={`field-input ${errors.firstName ? "field-input--invalid" : ""}`}
+                className={errors.firstName ? "is-invalid" : ""}
                 value={form.firstName}
                 onChange={update("firstName")}
                 placeholder="Ada"
@@ -181,13 +176,11 @@ const Register = () => {
               <FieldError>{errors.firstName}</FieldError>
             </div>
 
-            <div className="field">
-              <label className="field-label" htmlFor="lastName">
-                Last name
-              </label>
+            <div className="auth-field">
+              <label htmlFor="lastName">Last name</label>
               <input
                 id="lastName"
-                className={`field-input ${errors.lastName ? "field-input--invalid" : ""}`}
+                className={errors.lastName ? "is-invalid" : ""}
                 value={form.lastName}
                 onChange={update("lastName")}
                 placeholder="Lovelace"
@@ -197,13 +190,11 @@ const Register = () => {
             </div>
           </div>
 
-          <div className="field">
-            <label className="field-label" htmlFor="username">
-              Username
-            </label>
+          <div className="auth-field">
+            <label htmlFor="username">Username</label>
             <input
               id="username"
-              className={`field-input ${errors.username ? "field-input--invalid" : ""}`}
+              className={errors.username ? "is-invalid" : ""}
               value={form.username}
               onChange={update("username")}
               placeholder="ada.lovelace"
@@ -212,14 +203,12 @@ const Register = () => {
             <FieldError>{errors.username}</FieldError>
           </div>
 
-          <div className="field">
-            <label className="field-label" htmlFor="email">
-              Email
-            </label>
+          <div className="auth-field">
+            <label htmlFor="email">Email</label>
             <input
               id="email"
               type="email"
-              className={`field-input ${errors.email ? "field-input--invalid" : ""}`}
+              className={errors.email ? "is-invalid" : ""}
               value={form.email}
               onChange={update("email")}
               placeholder="ada@example.com"
@@ -228,11 +217,9 @@ const Register = () => {
             <FieldError>{errors.email}</FieldError>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="field">
-              <label className="field-label" htmlFor="password">
-                Password
-              </label>
+          <div className="auth-form__two-column">
+            <div className="auth-field">
+              <label htmlFor="password">Password</label>
               <PasswordInput
                 id="password"
                 value={form.password}
@@ -249,7 +236,7 @@ const Register = () => {
                   />
                 ))}
               </div>
-              <p className="field-hint">
+              <p className="auth-field__hint">
                 {form.password
                   ? `Strength: ${strengthLabels[strength]}`
                   : "8+ characters, mix letters, numbers, symbols."}
@@ -257,10 +244,8 @@ const Register = () => {
               <FieldError>{errors.password}</FieldError>
             </div>
 
-            <div className="field">
-              <label className="field-label" htmlFor="confirmPassword">
-                Confirm password
-              </label>
+            <div className="auth-field">
+              <label htmlFor="confirmPassword">Confirm password</label>
               <PasswordInput
                 id="confirmPassword"
                 value={form.confirmPassword}
@@ -268,19 +253,19 @@ const Register = () => {
                 autoComplete="new-password"
                 invalid={Boolean(errors.confirmPassword)}
               />
-              <p className="field-hint">
+              <p className="auth-field__hint">
                 {form.confirmPassword && !errors.confirmPassword ? "✓ Matches" : "\u00A0"}
               </p>
               <FieldError>{errors.confirmPassword}</FieldError>
             </div>
           </div>
 
-          <button type="submit" className="btn btn--accent btn--block mt-2" disabled={submitting}>
-            {submitting ? <span className="spinner" aria-hidden="true" /> : null}
+          <Button type="submit" disabled={submitting} className="auth-submit">
+            <Icon name="workspace" size={16} />
             {submitting ? "Creating your account…" : "Create account"}
-          </button>
+          </Button>
 
-          <p className="mono text-center text-[0.62rem] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+          <p className="auth-form__foot">
             your data stays in your own stack
           </p>
         </form>

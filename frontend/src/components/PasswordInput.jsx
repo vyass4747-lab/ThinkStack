@@ -49,13 +49,13 @@ const PasswordInput = ({ id, value, onChange, onBlur, invalid, autoComplete }) =
         onBlur={onBlur}
         autoComplete={autoComplete}
         placeholder="At least 8 characters"
-        className={`field-input pr-11 ${invalid ? "field-input--invalid" : ""}`}
+        className={`auth-password__input ${invalid ? "is-invalid" : ""}`}
       />
       <button
         type="button"
         onClick={() => setVisible((current) => !current)}
         aria-label={visible ? "Hide password" : "Show password"}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-[color:var(--muted)] transition hover:text-[color:var(--ink)]"
+        className="auth-password__toggle"
       >
         {visible ? <EyeOffIcon /> : <EyeIcon />}
       </button>

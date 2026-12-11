@@ -1,9 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
+import { Avatar, Badge, Button, EmptyState, Icon, Skeleton } from "./ui";
 
 const displayName = (sender) =>
   sender?.name || sender?.first_name || sender?.username || "Member";
+
+const formatDate = (value) =>
+  value
+    ? new Date(value).toLocaleString("en-IN", {
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : "Unknown time";
 
 const Discussion = () => {
   const navigate = useNavigate();
@@ -14,6 +25,7 @@ const Discussion = () => {
   const [content, setContent] = useState("");
   const [parent, setParent] = useState(null);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [editingId, setEditingId] = useState(null);
@@ -22,28 +34,36 @@ const Discussion = () => {
   const [replyLoading, setReplyLoading] = useState(null);
   const endRef = useRef(null);
 
-  const loadMessages = async (quiet = false) => {
-    try {
-      const response = await api.get(`/workspace/${workspaceId}/discussion/`);
-      const payload = response.data.results || response.data;
-      setMessages(Array.isArray(payload) ? payload : []);
-      if (!quiet) setError("");
-    } catch (requestError) {
-      if (requestError.response?.status === 401) {
-        navigate("/");
-      } else if (!quiet) {
-        setError("Discussion could not be loaded.");
+  const loadMessages = useCallback(
+    async (quiet = false) => {
+      try {
+        const response = await api.get(
+          `/workspace/${workspaceId}/discussion/`
+        );
+        const payload = response.data.results || response.data;
+        setMessages(Array.isArray(payload) ? payload : []);
+        if (!quiet) setError("");
+      } catch (requestError) {
+        if (requestError.response?.status === 401) {
+          navigate("/");
+        } else if (!quiet) {
+          setError("Discussion could not be loaded.");
+        }
       }
-    }
-  };
+    },
+    [workspaceId, navigate]
+  );
 
   useEffect(() => {
+    let active = true;
+
     const load = async () => {
       try {
         const [workspaceResponse, profileResponse] = await Promise.all([
           api.get(`/workspace/${workspaceId}/`),
           api.get("/account/profile/"),
         ]);
+        if (!active) return;
         setWorkspace(workspaceResponse.data);
         setCurrentUser(profileResponse.data?.data || null);
         await loadMessages();
@@ -51,19 +71,26 @@ const Discussion = () => {
         const unreadResponse = await api.get(
           `/workspace/${workspaceId}/discussion/unread-count/`
         );
-        setUnreadCount(unreadResponse.data.unread_count || 0);
+        if (active) setUnreadCount(unreadResponse.data.unread_count || 0);
       } catch (requestError) {
+        if (!active) return;
         if (requestError.response?.status === 401) navigate("/");
         else setError("Discussion could not be loaded.");
+      } finally {
+        if (active) setLoading(false);
       }
     };
+
     load();
     const interval = window.setInterval(() => loadMessages(true), 5000);
-    return () => window.clearInterval(interval);
-  }, [workspaceId, navigate]);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [workspaceId, navigate, loadMessages]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [messages]);
 
   const sendMessage = async (event) => {
@@ -88,8 +115,8 @@ const Discussion = () => {
     } catch (requestError) {
       setError(
         requestError.response?.data?.content?.[0] ||
-        requestError.response?.data?.detail ||
-        "Message could not be sent."
+          requestError.response?.data?.detail ||
+          "Message could not be sent."
       );
     } finally {
       setSending(false);
@@ -115,6 +142,7 @@ const Discussion = () => {
         ...current,
         [messageId]: Array.isArray(payload) ? payload : [],
       }));
+      setError("");
     } catch {
       setError("Replies could not be loaded.");
     } finally {
@@ -126,26 +154,35 @@ const Discussion = () => {
     const trimmed = editingContent.trim();
     if (!trimmed) return;
     try {
-      await api.patch(`/workspace/${workspaceId}/discussion/${messageId}/`, {
-        content: trimmed,
-      });
+      await api.patch(
+        `/workspace/${workspaceId}/discussion/${messageId}/`,
+        { content: trimmed }
+      );
       setEditingId(null);
       setEditingContent("");
       await loadMessages(true);
       setReplies({});
+      setError("");
     } catch (requestError) {
-      setError(requestError.response?.data?.detail || "Message could not be updated.");
+      setError(
+        requestError.response?.data?.detail || "Message could not be updated."
+      );
     }
   };
 
   const deleteMessage = async (messageId) => {
     if (!window.confirm("Delete this discussion message?")) return;
     try {
-      await api.delete(`/workspace/${workspaceId}/discussion/${messageId}/`);
+      await api.delete(
+        `/workspace/${workspaceId}/discussion/${messageId}/`
+      );
       await loadMessages(true);
       setReplies({});
+      setError("");
     } catch (requestError) {
-      setError(requestError.response?.data?.detail || "Message could not be deleted.");
+      setError(
+        requestError.response?.data?.detail || "Message could not be deleted."
+      );
     }
   };
 
@@ -158,161 +195,223 @@ const Discussion = () => {
     const canEdit = message.sender?.id === currentUser?.id;
 
     return (
-      <div
+      <article
         key={message.id}
-        className={isReply ? "ml-8 border-l pl-4" : ""}
-        style={{ borderColor: "rgba(27,23,20,0.14)" }}
+        className={`discussion-message ${isReply ? "is-reply" : ""}`}
       >
-        <div className="rounded-xl border border-[rgba(27,23,20,0.12)] bg-[color:var(--card)] p-3">
-          <div className="flex items-start justify-between gap-3">
+        <Avatar name={displayName(message.sender)} size="sm" />
+        <div>
+          <header>
             <div>
-              <span className="text-sm font-semibold">
-                {displayName(message.sender)}
-              </span>
-              <span className="mono ml-2 text-[0.56rem] uppercase tracking-[0.12em] text-[color:var(--muted)]">
-                {new Date(message.created_at).toLocaleString()}
-              </span>
+              <strong>{displayName(message.sender)}</strong>
+              <time>{formatDate(message.created_at)}</time>
             </div>
-            <div className="flex gap-1">
+            <div className="discussion-message__actions">
               {!isReply ? (
-                <button
-                  className="btn btn--quiet btn--sm"
+                <Button
+                  variant="quiet"
+                  size="sm"
                   onClick={() => setParent(message)}
                 >
                   Reply
-                </button>
+                </Button>
               ) : null}
               {canEdit ? (
-                <button
-                  className="btn btn--quiet btn--sm"
+                <Button
+                  variant="quiet"
+                  size="sm"
                   onClick={() => {
                     setEditingId(message.id);
                     setEditingContent(message.content);
                   }}
                 >
                   Edit
-                </button>
+                </Button>
               ) : null}
               {canManage ? (
-                <button
-                  className="btn btn--quiet btn--sm"
+                <Button
+                  variant="quiet"
+                  size="sm"
                   onClick={() => deleteMessage(message.id)}
                 >
                   Delete
-                </button>
+                </Button>
               ) : null}
             </div>
-          </div>
+          </header>
 
           {editingId === message.id ? (
-            <div className="mt-3 flex gap-2">
+            <div className="discussion-message__edit">
               <textarea
-                className="field-input min-h-[70px] flex-1"
                 value={editingContent}
                 onChange={(event) => setEditingContent(event.target.value)}
+                aria-label="Edit discussion message"
               />
-              <button
-                className="btn btn--accent btn--sm"
-                onClick={() => saveEdit(message.id)}
-              >
-                Save
-              </button>
+              <div>
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  onClick={() => setEditingId(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={!editingContent.trim()}
+                  onClick={() => saveEdit(message.id)}
+                >
+                  Save
+                </Button>
+              </div>
             </div>
           ) : (
-            <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">
-              {message.content}
-            </p>
+            <p>{message.content}</p>
           )}
         </div>
-      </div>
+      </article>
     );
   };
 
   return (
-    <div className="page">
-      <div className="section-head" style={{ marginTop: 0 }}>
+    <div className="page discussion-page">
+      <header className="discussion-header">
         <div>
-          <p className="eyebrow">Team discussion</p>
-          <h2 className="mt-1">{workspace?.title || "Workspace"}</h2>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => navigate(`/workspace/${workspaceId}`)}
+          >
+            <Icon name="chevron" size={15} className="is-flipped" /> Workspace
+          </Button>
+          <p className="page-eyebrow">Team discussion</p>
+          <h1>{workspace?.title || "Workspace discussion"}</h1>
+          <p>Technical conversation, replies, and decisions in one thread.</p>
         </div>
-        <button
-          className="btn btn--ghost btn--sm"
-          onClick={() => navigate(`/workspace/${workspaceId}`)}
-        >
-          ← Back to workspace
-        </button>
-      </div>
+        {unreadCount > 0 ? (
+          <Badge tone="brass">
+            {unreadCount} unread
+          </Badge>
+        ) : null}
+      </header>
 
       {error ? (
-        <div className="alert mb-4" role="alert">
-          <span aria-hidden="true">▲</span>
-          <span>{error}</span>
-        </div>
+        <div className="page-alert" role="alert">{error}</div>
       ) : null}
 
-      {unreadCount > 0 ? (
-        <p className="mono mb-3 text-[0.58rem] uppercase tracking-[0.12em] text-[color:var(--clay)]">
-          {unreadCount} unread message{unreadCount === 1 ? "" : "s"}
-        </p>
-      ) : null}
-
-      <section className="paper-card p-4 sm:p-5">
-        <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1">
-          {messages.length === 0 ? (
-            <p className="stitched px-4 py-8 text-center text-sm text-[color:var(--ink-soft)]">
-              No messages yet. Start the workspace conversation.
-            </p>
-          ) : (
-            messages.map((message) => (
-              <div key={message.id} className="space-y-2">
-                {renderMessage(message)}
-                {(message.reply_count || 0) > 0 ? (
-                  <button
-                    className="ml-2 btn btn--quiet btn--sm"
-                    onClick={() => loadReplies(message.id)}
-                  >
-                    {replyLoading === message.id
-                      ? "Loading…"
-                      : replies[message.id]
-                        ? "Hide replies"
-                        : `${message.reply_count} reply${message.reply_count === 1 ? "" : "s"}`}
-                  </button>
-                ) : null}
-                {replies[message.id]?.map((reply) => renderMessage(reply, true))}
-              </div>
-            ))
-          )}
-          <div ref={endRef} />
-        </div>
-
-        {parent ? (
-          <div className="mt-3 flex items-center justify-between rounded-lg bg-[rgba(224,163,36,0.12)] px-3 py-2 text-xs">
-            <span>
-              Replying to {displayName(parent.sender)}
-            </span>
-            <button className="btn btn--quiet btn--sm" onClick={() => setParent(null)}>
-              Cancel
-            </button>
+      <div className="discussion-layout">
+        <section className="discussion-thread">
+          <div className="discussion-thread__head">
+            <div>
+              <p className="page-eyebrow">Conversation</p>
+              <h2>Workspace thread</h2>
+            </div>
+            <span>{messages.length} message{messages.length === 1 ? "" : "s"}</span>
           </div>
-        ) : null}
 
-        <form onSubmit={sendMessage} className="mt-3 flex items-end gap-2">
-          <textarea
-            className="field-input min-h-[46px] flex-1 resize-none"
-            rows={2}
-            value={content}
-            onChange={(event) => setContent(event.target.value)}
-            placeholder="Write a message or mention @username…"
-          />
-          <button
-            type="submit"
-            className="btn btn--accent h-[46px]"
-            disabled={sending || !content.trim()}
+          <div className="discussion-thread__messages">
+            {loading ? (
+              <div className="discussion-loading">
+                {[0, 1, 2].map((key) => (
+                  <div key={key}>
+                    <Skeleton />
+                    <Skeleton />
+                    <Skeleton />
+                  </div>
+                ))}
+              </div>
+            ) : messages.length === 0 ? (
+              <EmptyState
+                icon="discussion"
+                title="No messages yet"
+                description="Start the workspace conversation with a technical update or question."
+              />
+            ) : (
+              messages.map((message) => (
+                <div key={message.id}>
+                  {renderMessage(message)}
+                  {(message.reply_count || 0) > 0 ? (
+                    <Button
+                      variant="quiet"
+                      size="sm"
+                      disabled={replyLoading === message.id}
+                      onClick={() => loadReplies(message.id)}
+                    >
+                      {replyLoading === message.id
+                        ? "Loading…"
+                        : replies[message.id]
+                          ? "Hide replies"
+                          : `${message.reply_count} reply${message.reply_count === 1 ? "" : "s"}`}
+                    </Button>
+                  ) : null}
+                  {replies[message.id]?.map((reply) =>
+                    renderMessage(reply, true)
+                  )}
+                </div>
+              ))
+            )}
+            <div ref={endRef} />
+          </div>
+
+          {parent ? (
+            <div className="discussion-replying">
+              <span>
+                Replying to <strong>{displayName(parent.sender)}</strong>
+              </span>
+              <Button
+                variant="quiet"
+                size="sm"
+                onClick={() => setParent(null)}
+              >
+                Cancel
+              </Button>
+            </div>
+          ) : null}
+
+          <form onSubmit={sendMessage} className="discussion-composer">
+            <textarea
+              rows={3}
+              value={content}
+              onChange={(event) => setContent(event.target.value)}
+              placeholder="Write a technical update or question…"
+              aria-label="Discussion message"
+            />
+            <div>
+              <small>Messages refresh automatically</small>
+              <Button
+                type="submit"
+                disabled={sending || !content.trim()}
+              >
+                {sending ? "Sending…" : "Send message"}
+              </Button>
+            </div>
+          </form>
+        </section>
+
+        <aside className="discussion-context">
+          <p className="page-eyebrow">Workspace context</p>
+          <h2>{workspace?.title || "Workspace"}</h2>
+          <p>{workspace?.description || "No description yet."}</p>
+          <div>
+            <span>
+              <small>Role</small>
+              <strong>
+                {workspace?.role ||
+                  (workspace?.is_owner ? "Owner" : "Member")}
+              </strong>
+            </span>
+            <span>
+              <small>Unread</small>
+              <strong>{unreadCount}</strong>
+            </span>
+          </div>
+          <Button
+            variant="ghost"
+            onClick={() => navigate(`/workspace/${workspaceId}`)}
           >
-            {sending ? "Sending…" : "Send"}
-          </button>
-        </form>
-      </section>
+            Open workspace
+          </Button>
+        </aside>
+      </div>
     </div>
   );
 };

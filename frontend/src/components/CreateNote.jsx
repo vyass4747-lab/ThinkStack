@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
+import { Button, Icon } from "./ui";
 
 const CreateNote = () => {
   const { workspaceId } = useParams();
@@ -42,64 +43,55 @@ const CreateNote = () => {
   };
 
   return (
-    <div className="page">
+    <div className="page form-page">
       <div className="section-head" style={{ marginTop: 0 }}>
         <div>
-          <p className="eyebrow">New note</p>
-          <h2 className="mt-1">Write it down before it evaporates</h2>
+          <p className="page-eyebrow">New note</p>
+          <h1>Write it down before it evaporates</h1>
         </div>
-        <button
-          className="btn btn--ghost btn--sm"
+        <Button
+          variant="ghost"
           onClick={() => navigate(`/workspace/${workspaceId}`)}
         >
-          ← Back to workspace
-        </button>
+          <Icon name="chevron" size={16} className="is-flipped" /> Back
+        </Button>
       </div>
 
-      <form onSubmit={handleCreateNote} className="paper-card rise mx-auto max-w-2xl p-6 sm:p-8">
+      <form onSubmit={handleCreateNote} className="form-card">
         {error && (
-          <div className="alert mb-5" role="alert">
-            <span aria-hidden="true">▲</span>
-            <span>{error}</span>
-          </div>
+          <div className="page-alert" role="alert">{error}</div>
         )}
 
-        <div className="flex flex-col gap-4">
-          <div className="field">
-            <label className="field-label" htmlFor="note-title">
-              Title
-            </label>
+        <div className="dashboard-layout__main" style={{ gap: "1rem" }}>
+          <div className="form-field">
+            <label htmlFor="note-title">Title</label>
             <input
               id="note-title"
-              className="field-input"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="Interview takeaways — 24 Oct"
+              placeholder="Interview takeaways"
               autoFocus
             />
           </div>
 
-          <div className="field">
-            <label className="field-label" htmlFor="note-content">
-              Content
-            </label>
+          <div className="form-field">
+            <label htmlFor="note-content">Content</label>
             <textarea
               id="note-content"
-              className="field-input min-h-[220px] resize-y leading-relaxed"
               value={content}
               onChange={(event) => setContent(event.target.value)}
-              placeholder="Paste rough thoughts. You can tidy them later — that is what the space is for."
+              placeholder="Paste rough thoughts or write a structured technical note."
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <span className="mono text-[0.6rem] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+          <div className="form-footer">
+            <small>
               {content.trim() ? `${content.trim().split(/\s+/).length} words` : "empty note"}
-            </span>
-            <button type="submit" className="btn btn--accent" disabled={submitting}>
-              {submitting ? <span className="spinner" aria-hidden="true" /> : null}
+            </small>
+            <Button type="submit" disabled={submitting}>
+              <Icon name="note" size={16} />
               {submitting ? "Saving…" : "Save note"}
-            </button>
+            </Button>
           </div>
         </div>
       </form>

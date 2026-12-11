@@ -1,151 +1,213 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import api, { clearSession } from "../api/axios";
+import { Avatar, Badge, Button, Icon, Skeleton } from "./ui";
 
-const InfoTile = ({ label, value, accent }) => (
-  <div className="paper-card paper-card--lift p-5">
-    <p className="field-label">{label}</p>
-    <p className="serif mt-2 break-words text-[1.05rem]" style={accent ? { color: accent } : undefined}>
-      {value}
-    </p>
-  </div>
-);
+const formatDate = (value) =>
+  value
+    ? new Date(value).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    : "Unknown";
 
 const UserProfile = () => {
   const navigate = useNavigate();
-
+  const location = useLocation();
   const [user, setUser] = useState(null);
-  const [workspaceCount, setWorkspaceCount] = useState(null);
+  const [workspaceCount, setWorkspaceCount] = useState(0);
   const [error, setError] = useState("");
+  const [theme, setTheme] = useState(
+    () =>
+      localStorage.getItem("thinkstack-theme") ||
+      (window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light")
+  );
 
   useEffect(() => {
-    const getProfile = async () => {
+    const loadProfile = async () => {
       try {
-        const [profile, workspaces] = await Promise.all([
+        const [profileResponse, workspaceResponse] = await Promise.all([
           api.get("account/profile/"),
           api.get("workspace/"),
         ]);
-
-        setUser(profile.data.data);
-        setWorkspaceCount(Array.isArray(workspaces.data) ? workspaces.data.length : 0);
+        setUser(profileResponse.data.data);
+        setWorkspaceCount(
+          Array.isArray(workspaceResponse.data)
+            ? workspaceResponse.data.length
+            : 0
+        );
+        setError("");
       } catch (requestError) {
         if (requestError.response?.status === 401) {
           clearSession();
           navigate("/");
           return;
         }
-        setError("Could not load your profile right now.");
+        setError("Your profile could not be loaded.");
       }
     };
 
-    getProfile();
+    loadProfile();
   }, [navigate]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("thinkstack-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    if (location.hash === "#settings") {
+      window.document
+        .getElementById("settings")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [location.hash]);
+
+  const signOut = () => {
+    clearSession();
+    navigate("/");
+  };
 
   if (error) {
     return (
-      <div className="page">
-        <div className="alert" role="alert">
-          <span aria-hidden="true">▲</span>
-          <span>{error}</span>
-        </div>
+      <div className="page profile-page">
+        <div className="page-alert" role="alert">{error}</div>
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="page">
-        <div className="paper-card p-10">
-          <p className="mono text-[0.66rem] uppercase tracking-[0.2em] text-[color:var(--muted)]">
-            loading profile…
-          </p>
+      <div className="page profile-page">
+        <div className="profile-loading">
+          <Skeleton className="profile-loading__avatar" />
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
         </div>
       </div>
     );
   }
 
-  const initials =
-    [user.first_name?.[0], user.last_name?.[0]].filter(Boolean).join("").toUpperCase() ||
-    user.username?.[0]?.toUpperCase();
-
-  const joined = new Date(user.createdAt).toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-
-  const updated = new Date(user.updated_at).toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  const fullName =
+    [user.first_name, user.last_name].filter(Boolean).join(" ") ||
+    user.username;
 
   return (
-    <div className="page">
-      <section className="ink-panel rise p-6 sm:p-9">
-        <div className="relative z-10 flex flex-col gap-6 sm:flex-row sm:items-center">
-          <div
-            className="grid h-24 w-24 flex-none place-items-center rounded-full border-2 border-[#f7f1e6] bg-[color:var(--gold)] text-3xl font-bold text-[#1b1714]"
-            aria-hidden="true"
-          >
-            {initials}
+    <div className="page profile-page">
+      <header className="profile-header">
+        <div className="profile-header__identity">
+          <Avatar name={fullName} size="lg" />
+          <div>
+            <p className="page-eyebrow">Account</p>
+            <h1>{fullName}</h1>
+            <p>@{user.username}</p>
+          </div>
+        </div>
+        <div className="profile-header__badges">
+          <Badge tone={user.is_verified ? "brass" : "neutral"}>
+            {user.is_verified ? "Verified" : "Email not verified"}
+          </Badge>
+          <Badge>{workspaceCount} workspace{workspaceCount === 1 ? "" : "s"}</Badge>
+        </div>
+      </header>
+
+      <div className="profile-layout">
+        <section className="profile-panel">
+          <div className="profile-panel__header">
+            <div>
+              <p className="page-eyebrow">Profile</p>
+              <h2>Account details</h2>
+            </div>
+            <Button variant="ghost" onClick={() => navigate("/dashboard")}>
+              <Icon name="chevron" size={15} className="is-flipped" /> Overview
+            </Button>
           </div>
 
-          <div className="min-w-0">
-            <p className="eyebrow eyebrow-on-ink">Your card</p>
-            <h1 className="mt-1.5 text-[2rem] leading-tight text-[#fdf7ec]">
-              {[user.first_name, user.last_name].filter(Boolean).join(" ") || user.username}
-            </h1>
-            <p className="mono mt-1 text-[0.68rem] uppercase tracking-[0.18em] text-[#b6a996]">
-              @{user.username} · joined {joined}
-            </p>
-
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              {user.is_verified ? (
-                <span className="chip border-[#126e59] text-[#c8e8de]">verified</span>
-              ) : (
-                <span className="chip border-[#e0a324] text-[#f4d79a]">email not verified</span>
-              )}
-              <span className="chip border-[rgba(247,241,230,0.28)] text-[#d8cdbd]">
-                {workspaceCount === null ? "counting desks" : `${workspaceCount} workspaces`}
-              </span>
+          <div className="profile-details">
+            <div>
+              <span>Username</span>
+              <strong>{user.username}</strong>
+            </div>
+            <div>
+              <span>Email</span>
+              <strong>{user.email}</strong>
+            </div>
+            <div>
+              <span>Full name</span>
+              <strong>{fullName}</strong>
+            </div>
+            <div>
+              <span>Account created</span>
+              <strong>{formatDate(user.createdAt)}</strong>
+            </div>
+            <div>
+              <span>Last updated</span>
+              <strong>{formatDate(user.updated_at)}</strong>
+            </div>
+            <div>
+              <span>Workspaces</span>
+              <strong>{workspaceCount}</strong>
             </div>
           </div>
-        </div>
-      </section>
 
-      <div className="section-head">
-        <div>
-          <p className="eyebrow">Account</p>
-          <h2 className="mt-1">The details on file</h2>
-        </div>
-        <button className="btn btn--ghost btn--sm" onClick={() => navigate("/dashboard")}>
-          ← Back to dashboard
-        </button>
-      </div>
+          <p className="profile-panel__note">
+            Profile editing is not available in the current account API. These details
+            are displayed from the authenticated profile response.
+          </p>
+        </section>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 stagger">
-        <InfoTile label="Username" value={user.username} />
-        <InfoTile label="Email" value={user.email} accent="var(--clay)" />
-        <InfoTile label="Full name" value={[user.first_name, user.last_name].filter(Boolean).join(" ") || "—"} />
-        <InfoTile label="Account created" value={joined} />
-        <InfoTile label="Last updated" value={updated} />
-        <InfoTile label="Workspaces" value={workspaceCount === null ? "—" : workspaceCount} accent="var(--jade)" />
-      </div>
+        <aside className="profile-settings">
+          <section id="settings" className="profile-panel">
+            <div className="profile-panel__header">
+              <div>
+                <p className="page-eyebrow">Preferences</p>
+                <h2>Appearance</h2>
+              </div>
+            </div>
+            <p className="profile-panel__description">
+              Choose a theme for this browser. Your preference is saved locally.
+            </p>
+            <div className="profile-theme-options">
+              <button
+                type="button"
+                className={theme === "light" ? "is-active" : ""}
+                onClick={() => setTheme("light")}
+              >
+                <span className="profile-theme-preview profile-theme-preview--light" />
+                <span>
+                  <strong>Light</strong>
+                  <small>Warm off-white workspace</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                className={theme === "dark" ? "is-active" : ""}
+                onClick={() => setTheme("dark")}
+              >
+                <span className="profile-theme-preview profile-theme-preview--dark" />
+                <span>
+                  <strong>Dark</strong>
+                  <small>Deep charcoal and green</small>
+                </span>
+              </button>
+            </div>
+          </section>
 
-      <div className="stitched mt-8 flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-        <p className="text-xs leading-relaxed text-[color:var(--ink-soft)]">
-          Profiles are read-only for now — email and name changes land in a later version.
-        </p>
-        <button
-          className="btn btn--ghost btn--sm"
-          onClick={() => {
-            clearSession();
-            navigate("/");
-          }}
-        >
-          Sign out
-        </button>
+          <section className="profile-panel profile-panel--session">
+            <div>
+              <p className="page-eyebrow">Session</p>
+              <h2>Sign out</h2>
+              <p>End this browser session and clear the stored JWT tokens.</p>
+            </div>
+            <Button variant="danger" onClick={signOut}>
+              <Icon name="logout" size={16} /> Sign out
+            </Button>
+          </section>
+        </aside>
       </div>
     </div>
   );

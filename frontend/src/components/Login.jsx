@@ -3,13 +3,11 @@ import { Link, useNavigate } from "react-router-dom";
 import api, { saveSession } from "../api/axios";
 import AuthShell from "./AuthShell";
 import PasswordInput from "./PasswordInput";
+import { Button, Icon } from "./ui";
 
 const FieldError = ({ children }) =>
   children ? (
-    <p className="field-error">
-      <span aria-hidden="true">▲</span>
-      {children}
-    </p>
+    <p className="auth-field__error">{children}</p>
   ) : null;
 
 const Login = () => {
@@ -75,34 +73,29 @@ const Login = () => {
       highlight="thinking stopped."
       copy="Your notes, documents and the answers you pulled out of them are exactly where you left them."
     >
-      <div className="stagger">
+      <div className="auth-form">
         <header>
-          <p className="eyebrow">Sign in</p>
-          <h2 className="mt-2 text-[1.7rem] leading-tight">Open your stack</h2>
-          <p className="mt-2 text-sm text-[color:var(--ink-soft)]">
+          <p className="page-eyebrow">Sign in</p>
+          <h2>Open your stack</h2>
+          <p>
             First time here?{" "}
-            <Link to="/register" className="link-underline">
+            <Link to="/register" className="auth-link">
               Create an account
             </Link>
           </p>
         </header>
 
         {generalError && (
-          <div className="alert mt-5" role="alert">
-            <span aria-hidden="true">▲</span>
-            <span>{generalError}</span>
-          </div>
+          <div className="page-alert" role="alert">{generalError}</div>
         )}
 
-        <form onSubmit={handleLogin} className="mt-6 flex flex-col gap-4" noValidate>
-          <div className="field">
-            <label className="field-label" htmlFor="email">
-              Email
-            </label>
+        <form onSubmit={handleLogin} className="auth-form__fields" noValidate>
+          <div className="auth-field">
+            <label htmlFor="email">Email</label>
             <input
               id="email"
               type="email"
-              className={`field-input ${errors.email ? "field-input--invalid" : ""}`}
+              className={errors.email ? "is-invalid" : ""}
               value={form.email}
               onChange={update("email")}
               placeholder="ada@example.com"
@@ -111,10 +104,8 @@ const Login = () => {
             <FieldError>{errors.email}</FieldError>
           </div>
 
-          <div className="field">
-            <label className="field-label" htmlFor="password">
-              Password
-            </label>
+          <div className="auth-field">
+            <label htmlFor="password">Password</label>
             <PasswordInput
               id="password"
               value={form.password}
@@ -125,19 +116,10 @@ const Login = () => {
             <FieldError>{errors.password}</FieldError>
           </div>
 
-          <button type="submit" className="btn btn--block mt-2" disabled={submitting}>
-            {submitting ? <span className="spinner" aria-hidden="true" /> : null}
+          <Button type="submit" disabled={submitting} className="auth-submit">
+            <Icon name="logout" size={16} />
             {submitting ? "Opening…" : "Sign in"}
-          </button>
-
-          <div className="stitched mt-1 flex items-center gap-3 px-3 py-2.5">
-            <span className="mono text-[0.6rem] uppercase tracking-[0.16em] text-[color:var(--muted)]">
-              tip
-            </span>
-            <p className="text-xs leading-relaxed text-[color:var(--ink-soft)]">
-              Register once, then keep one workspace per project instead of one tab per thought.
-            </p>
-          </div>
+          </Button>
         </form>
       </div>
     </AuthShell>

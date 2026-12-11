@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../api/axios";
+import { Button, Icon } from "./ui";
 
 const CloudIcon = () => (
   <svg
@@ -72,26 +73,23 @@ const UploadDocument = () => {
   };
 
   return (
-    <div className="page">
+    <div className="page form-page">
       <div className="section-head" style={{ marginTop: 0 }}>
         <div>
-          <p className="eyebrow">New document</p>
-          <h2 className="mt-1">Feed the stack something to read</h2>
+          <p className="page-eyebrow">New document</p>
+          <h1>Feed the stack something to read</h1>
         </div>
-        <button
-          className="btn btn--ghost btn--sm"
+        <Button
+          variant="ghost"
           onClick={() => navigate(`/workspace/${workspaceId}`)}
         >
-          ← Back to workspace
-        </button>
+          <Icon name="chevron" size={16} className="is-flipped" /> Back
+        </Button>
       </div>
 
-      <form onSubmit={uploadDocument} className="paper-card rise mx-auto max-w-2xl p-6 sm:p-8">
+      <form onSubmit={uploadDocument} className="form-card">
         {error && (
-          <div className="alert mb-5" role="alert">
-            <span aria-hidden="true">▲</span>
-            <span>{error}</span>
-          </div>
+          <div className="page-alert" role="alert">{error}</div>
         )}
 
         <label
@@ -105,21 +103,17 @@ const UploadDocument = () => {
             setDragging(false);
             pickFile(event.dataTransfer.files?.[0]);
           }}
-          className="stitched flex cursor-pointer flex-col items-center gap-2 px-6 py-10 text-center transition"
-          style={{
-            background: dragging ? "rgba(224,163,36,0.14)" : "rgba(255,253,247,0.7)",
-            transform: dragging ? "translate(-2px,-2px)" : "none",
-          }}
+          className={`upload-dropzone ${dragging ? "is-dragging" : ""}`}
         >
-          <span className="text-[color:var(--clay)]">
+          <span className="upload-dropzone__icon">
             <CloudIcon />
           </span>
-          <span className="serif text-[1.05rem]">
+          <strong>
             {file ? file.name : "Drop a file here, or click to browse"}
-          </span>
-          <span className="mono text-[0.6rem] uppercase tracking-[0.16em] text-[color:var(--muted)]">
+          </strong>
+          <small>
             {file ? `${(file.size / 1024).toFixed(1)} kb selected` : "pdf · docx · txt"}
-          </span>
+          </small>
 
           <input
             ref={fileInput}
@@ -130,31 +124,28 @@ const UploadDocument = () => {
           />
         </label>
 
-        <div className="field mt-5">
-          <label className="field-label" htmlFor="document-title">
-            Document title
-          </label>
+        <div className="form-field" style={{ marginTop: "1rem" }}>
+          <label htmlFor="document-title">Document title</label>
           <input
             id="document-title"
-            className="field-input"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Annual report 2025"
           />
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-          <button
+        <div className="form-footer">
+          <Button
+            variant="quiet"
             type="button"
-            className="btn btn--quiet btn--sm"
             onClick={() => fileInput.current?.click()}
           >
             Choose another file
-          </button>
-          <button type="submit" className="btn btn--jade" disabled={submitting || !file}>
-            {submitting ? <span className="spinner" aria-hidden="true" /> : null}
+          </Button>
+          <Button type="submit" disabled={submitting || !file}>
+            <Icon name="document" size={16} />
             {submitting ? "Uploading…" : "Upload document"}
-          </button>
+          </Button>
         </div>
       </form>
     </div>
