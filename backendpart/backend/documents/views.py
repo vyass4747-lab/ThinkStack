@@ -1,4 +1,6 @@
 from django.shortcuts import get_object_or_404
+from django.http import FileResponse
+from django.utils.encoding import smart_str
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
@@ -34,10 +36,7 @@ class DocumentView(generics.ListCreateAPIView):
             workspace=workspace,
         )
 
-        try:
-            from AI.services.ingest import ingest_document
-        except ModuleNotFoundError:
-            return
+        from AI.services.ingest import ingest_document
 
         ingest_document(
             file_path=document.file.path,
@@ -96,3 +95,23 @@ class deleteDocument(generics.DestroyAPIView):
             raise PermissionDenied("You can only delete documents you uploaded.")
         instance.file.delete(save=False)
         instance.delete()
+
+
+class DownloadDocument(generics.GenericAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk, document_pk):
+        workspace = get_object_or_404(Workspace, id=pk)
+        require_workspace_member(request.user, workspace)
+        document = get_object_or_404(
+            Documents,
+            id=document_pk,
+            workspace=workspace,
+        )
+        document.file.open("rb")
+        response = FileResponse(
+            document.file,
+            as_attachment=True,
+            filename=smart_str(document.file.name.rsplit("/", 1)[-1]),
+        )
+        return response

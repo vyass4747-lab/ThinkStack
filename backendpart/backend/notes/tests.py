@@ -53,3 +53,19 @@ class NoteAuthorizationTests(APITestCase):
         self.client.force_authenticate(user=self.member)
         response = self.client.get(f"/notes/{note.id}/")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_removed_member_cannot_access_workspace_note(self):
+        note = Note.objects.create(
+            workspace=self.workspace,
+            createdby=self.owner,
+            title="Shared",
+            content="Visible to members",
+        )
+        membership = WorkspaceMembership.objects.get(
+            workspace=self.workspace,
+            user=self.member,
+        )
+        membership.delete()
+        self.client.force_authenticate(user=self.member)
+        response = self.client.get(f"/notes/{note.id}/")
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)

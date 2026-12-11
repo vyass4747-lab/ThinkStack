@@ -18,7 +18,12 @@ def get_retriever(vectostore, document_id=None, workspace_id=None):
         filters["document_id"] = document_id
 
     if filters:
-        search_kwargs["filter"] = filters
+        if len(filters) == 1:
+            search_kwargs["filter"] = filters
+        else:
+            search_kwargs["filter"] = {
+                "$and": [{key: value} for key, value in filters.items()]
+            }
 
     retriever = vectostore.as_retriever(
         search_type="mmr",

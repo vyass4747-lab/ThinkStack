@@ -54,3 +54,45 @@ class DocumentAuthorizationTests(APITestCase):
             f"/documents/workspace/{self.workspace.id}/document/{document.id}/delete/"
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_removed_member_cannot_download_document(self):
+        membership = WorkspaceMembership.objects.get(
+            workspace=self.workspace,
+            user=self.member,
+        )
+        document = Documents.objects.create(
+            workspace=self.workspace,
+            uploadedby=self.owner,
+            title="Shared",
+            file=SimpleUploadedFile("shared.txt", b"content", content_type="text/plain"),
+        )
+        membership.delete()
+        self.client.force_authenticate(user=self.member)
+        response = self.client.get(
+            f"/documents/workspace/{self.workspace.id}/document/{document.id}/download/"
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_cross_workspace_document_download_is_rejected(self):
+        other_owner = User.objects.create_user(
+            username="other",
+            email="other@example.com",
+            password="Pass!234",
+        )
+        other_workspace = Workspace.objects.create(owner=other_owner, title="Private")
+        WorkspaceMembership.objects.create(
+            workspace=other_workspace,
+            user=other_owner,
+            role="owner",
+        )
+        document = Documents.objects.create(
+            workspace=other_workspace,
+            uploadedby=other_owner,
+            title="Private",
+            file=SimpleUploadedFile("private.txt", b"secret", content_type="text/plain"),
+        )
+        self.client.force_authenticate(user=self.member)
+        response = self.client.get(
+            f"/documents/workspace/{other_workspace.id}/document/{document.id}/download/"
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)

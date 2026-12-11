@@ -116,6 +116,25 @@ const Workspace = () => {
     }
   };
 
+  const DownloadDocument = async (document) => {
+    try {
+      const response = await api.get(
+        `/documents/workspace/${workspaceId}/document/${document.id}/download/`,
+        { responseType: "blob" }
+      );
+      const blobUrl = window.URL.createObjectURL(response.data);
+      const link = window.document.createElement("a");
+      link.href = blobUrl;
+      link.download = document.title || "document";
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (requestError) {
+      redirectIfUnauthorized(requestError);
+    }
+  };
+
   const toggleJoinRequests = async () => {
     if (!workspace?.is_owner) return;
     try {
@@ -253,6 +272,18 @@ const Workspace = () => {
               onClick={() => navigate(`/workspace/${workspaceId}/upload-document`)}
             >
               + Upload document
+            </button>
+            <button
+              className="btn btn--ghost btn--sm"
+              onClick={() => navigate(`/workspace/${workspaceId}/chat`)}
+            >
+              Ask workspace
+            </button>
+            <button
+              className="btn btn--ghost btn--sm"
+              onClick={() => navigate(`/workspace/${workspaceId}/discussion`)}
+            >
+              Discussion
             </button>
             {workspace.is_owner ? (
               <button
@@ -460,14 +491,13 @@ const Workspace = () => {
               {documents.map((document) => (
                 <div key={document.id} className="row-item">
                   <div className="min-w-0">
-                    <a
-                      href={document.file}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => DownloadDocument(document)}
                       className="serif block truncate text-[0.98rem] no-underline transition hover:text-[color:var(--clay)]"
                     >
                       {document.title}
-                    </a>
+                    </button>
                     <p className="mono mt-0.5 truncate text-[0.58rem] uppercase tracking-[0.12em] text-[color:var(--muted)]">
                       {document.uploader?.name || "Unknown uploader"} · {document.file?.split("/").pop()}
                     </p>

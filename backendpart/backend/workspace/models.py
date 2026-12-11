@@ -165,4 +165,118 @@ class WorkspaceInvitation(models.Model):
         return f"{self.invitee.username} -> {self.workspace.title} ({self.status})"
 
 
+class Notification(models.Model):
+    WORKSPACE_INVITATION_RECEIVED = "WORKSPACE_INVITATION_RECEIVED"
+    INVITATION_ACCEPTED = "INVITATION_ACCEPTED"
+    INVITATION_REJECTED = "INVITATION_REJECTED"
+    INVITATION_CANCELLED = "INVITATION_CANCELLED"
+    JOIN_REQUEST_RECEIVED = "JOIN_REQUEST_RECEIVED"
+    JOIN_REQUEST_APPROVED = "JOIN_REQUEST_APPROVED"
+    JOIN_REQUEST_REJECTED = "JOIN_REQUEST_REJECTED"
+    MEMBER_JOINED = "MEMBER_JOINED"
+    MEMBER_REMOVED = "MEMBER_REMOVED"
+    DISCUSSION_MESSAGE = "DISCUSSION_MESSAGE"
+    DISCUSSION_MENTION = "DISCUSSION_MENTION"
+    DISCUSSION_REPLY = "DISCUSSION_REPLY"
+
+    recipient = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    sender = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="sent_notifications",
+    )
+    workspace = models.ForeignKey(
+        Workspace,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="notifications",
+    )
+    event_type = models.CharField(max_length=40)
+    title = models.CharField(max_length=200)
+    message = models.TextField()
+    link = models.CharField(max_length=255, blank=True)
+    event_key = models.CharField(max_length=255, unique=True, null=True, blank=True)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        indexes = [
+            models.Index(fields=("recipient", "is_read", "-created_at")),
+        ]
+
+    def __str__(self):
+        return f"{self.recipient.username}: {self.title}"
+
+
+class WorkspaceDiscussionMessage(models.Model):
+    workspace = models.ForeignKey(
+        Workspace,
+        on_delete=models.CASCADE,
+        related_name="discussion_messages",
+    )
+    sender = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="workspace_discussion_messages",
+    )
+    parent = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="replies",
+    )
+    content = models.TextField()
+    client_message_id = models.CharField(max_length=128, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("created_at",)
+        indexes = [
+            models.Index(fields=("workspace", "-created_at")),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("workspace", "sender", "client_message_id"),
+                condition=models.Q(client_message_id__gt=""),
+                name="unique_workspace_discussion_client_message",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.sender.username}: {self.content[:40]}"
+
+
+class WorkspaceDiscussionReadMarker(models.Model):
+    workspace = models.ForeignKey(
+        Workspace,
+        on_delete=models.CASCADE,
+        related_name="discussion_read_markers",
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="workspace_discussion_read_markers",
+    )
+    last_read_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("workspace", "user"),
+                name="unique_workspace_discussion_read_marker",
+            ),
+        ]
+
+
 

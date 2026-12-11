@@ -12,13 +12,9 @@ class DocumentChunker():
                 "\n\n",
                 "\n",
                 ".",
-                " "
+                " ",
                 ""
-
-
             ]
         )
-
         chunks = splitter.split_documents(document)
         return chunks
-    

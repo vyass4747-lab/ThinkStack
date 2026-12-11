@@ -1,9 +1,11 @@
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Count
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from datetime import timedelta
+import re
 from rest_framework import generics, status
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -15,6 +17,9 @@ from .models import (
     WorkspaceMembership,
     WorkspaceJoinRequest,
     WorkspaceInvitation,
+    Notification,
+    WorkspaceDiscussionMessage,
+    WorkspaceDiscussionReadMarker,
 )
 from .serializers import (
     MembershipUserSerializer,
@@ -22,7 +27,10 @@ from .serializers import (
     WorkspaceMembershipSerializer,
     WorkspaceSerializer,
     WorkspaceInvitationSerializer,
+    NotificationSerializer,
+    WorkspaceDiscussionMessageSerializer,
 )
+from .services import create_notification
 
 
 def membership_for(user, workspace):
@@ -117,6 +125,16 @@ class WorkspaceJoinRequestView(generics.ListCreateAPIView):
             user=request.user,
             status=WorkspaceJoinRequest.PENDING,
         )
+        create_notification(
+            recipient=workspace.owner,
+            sender=request.user,
+            workspace=workspace,
+            event_type=Notification.JOIN_REQUEST_RECEIVED,
+            title="New join request",
+            message=f"{request.user.get_full_name() or request.user.username} requested to join {workspace.title}.",
+            link=f"/workspace/{workspace.id}",
+            event_key=f"join-request:{join_request.id}:received",
+        )
         return Response(
             WorkspaceJoinRequestSerializer(join_request, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
@@ -184,6 +202,37 @@ class ResolveJoinRequestView(APIView):
                 user=join_request.user,
                 defaults={"role": WorkspaceMembership.MEMBER},
             )
+            create_notification(
+                recipient=join_request.user,
+                sender=request.user,
+                workspace=workspace,
+                event_type=Notification.JOIN_REQUEST_APPROVED,
+                title="Join request approved",
+                message=f"You can now access {workspace.title}.",
+                link=f"/workspace/{workspace.id}",
+                event_key=f"join-request:{join_request.id}:approved",
+            )
+            create_notification(
+                recipient=workspace.owner,
+                sender=join_request.user,
+                workspace=workspace,
+                event_type=Notification.MEMBER_JOINED,
+                title="A new member joined",
+                message=f"{join_request.user.get_full_name() or join_request.user.username} joined {workspace.title}.",
+                link=f"/workspace/{workspace.id}",
+                event_key=f"join-request:{join_request.id}:member-joined",
+            )
+        else:
+            create_notification(
+                recipient=join_request.user,
+                sender=request.user,
+                workspace=workspace,
+                event_type=Notification.JOIN_REQUEST_REJECTED,
+                title="Join request rejected",
+                message=f"Your request to join {workspace.title} was rejected.",
+                link="/dashboard",
+                event_key=f"join-request:{join_request.id}:rejected",
+            )
 
         return Response(
             WorkspaceJoinRequestSerializer(join_request, context={"request": request}).data
@@ -239,6 +288,16 @@ class WorkspaceMemberView(generics.ListCreateAPIView):
             status=WorkspaceInvitation.PENDING,
             expires_at=timezone.now() + timedelta(days=7),
         )
+        create_notification(
+            recipient=user,
+            sender=request.user,
+            workspace=workspace,
+            event_type=Notification.WORKSPACE_INVITATION_RECEIVED,
+            title="Workspace invitation",
+            message=f"{request.user.get_full_name() or request.user.username} invited you to {workspace.title}.",
+            link="/dashboard",
+            event_key=f"invitation:{invitation.id}:received",
+        )
         return Response(
             WorkspaceInvitationSerializer(invitation, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
@@ -259,7 +318,23 @@ class WorkspaceMemberDetailView(APIView):
         )
         if membership.role == WorkspaceMembership.OWNER or membership.user_id == workspace.owner_id:
             raise ValidationError({"detail": "The workspace owner cannot be removed."})
+        removed_user = membership.user
         membership.delete()
+        WorkspaceInvitation.objects.filter(
+            workspace=workspace,
+            invitee=removed_user,
+            status=WorkspaceInvitation.PENDING,
+        ).update(status=WorkspaceInvitation.CANCELLED, responded_at=timezone.now())
+        create_notification(
+            recipient=removed_user,
+            sender=request.user,
+            workspace=workspace,
+            event_type=Notification.MEMBER_REMOVED,
+            title="Removed from workspace",
+            message=f"You were removed from {workspace.title}.",
+            link="/dashboard",
+            event_key=f"workspace:{workspace.id}:member-removed:{removed_user.id}",
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -317,6 +392,27 @@ class ResolveInvitationView(APIView):
                 user=request.user,
                 defaults={"role": WorkspaceMembership.MEMBER},
             )
+            create_notification(
+                recipient=invitation.workspace.owner,
+                sender=request.user,
+                workspace=invitation.workspace,
+                event_type=Notification.INVITATION_ACCEPTED,
+                title="Invitation accepted",
+                message=f"{request.user.get_full_name() or request.user.username} accepted your invitation to {invitation.workspace.title}.",
+                link=f"/workspace/{invitation.workspace.id}",
+                event_key=f"invitation:{invitation.id}:accepted",
+            )
+        else:
+            create_notification(
+                recipient=invitation.invited_by,
+                sender=request.user,
+                workspace=invitation.workspace,
+                event_type=Notification.INVITATION_REJECTED,
+                title="Invitation rejected",
+                message=f"{request.user.get_full_name() or request.user.username} rejected your invitation to {invitation.workspace.title}.",
+                link=f"/workspace/{invitation.workspace.id}",
+                event_key=f"invitation:{invitation.id}:rejected",
+            )
 
         return Response(
             WorkspaceInvitationSerializer(invitation, context={"request": request}).data
@@ -348,6 +444,16 @@ class CancelInvitationView(APIView):
         invitation.status = WorkspaceInvitation.CANCELLED
         invitation.responded_at = timezone.now()
         invitation.save(update_fields=["status", "responded_at"])
+        create_notification(
+            recipient=invitation.invitee,
+            sender=request.user,
+            workspace=workspace,
+            event_type=Notification.INVITATION_CANCELLED,
+            title="Invitation cancelled",
+            message=f"The invitation to {workspace.title} was cancelled.",
+            link="/dashboard",
+            event_key=f"invitation:{invitation.id}:cancelled",
+        )
         return Response(
             WorkspaceInvitationSerializer(invitation, context={"request": request}).data
         )
@@ -378,7 +484,247 @@ class ResendInvitationView(APIView):
         invitation.expires_at = timezone.now() + timedelta(days=7)
         invitation.responded_at = None
         invitation.save(update_fields=["status", "invited_by", "expires_at", "responded_at"])
+        create_notification(
+            recipient=invitation.invitee,
+            sender=request.user,
+            workspace=workspace,
+            event_type=Notification.WORKSPACE_INVITATION_RECEIVED,
+            title="Workspace invitation",
+            message=f"You have a new invitation to {workspace.title}.",
+            link="/dashboard",
+            event_key=f"invitation:{invitation.id}:resent:{invitation.expires_at.isoformat()}",
+        )
         return Response(
             WorkspaceInvitationSerializer(invitation, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class NotificationListView(generics.ListAPIView):
+    serializer_class = NotificationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Notification.objects.filter(
+            recipient=self.request.user
+        ).select_related("recipient", "sender", "workspace").order_by("-created_at")
+
+
+class NotificationUnreadCountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        count = Notification.objects.filter(
+            recipient=request.user,
+            is_read=False,
+        ).count()
+        return Response({"count": count})
+
+
+class MarkNotificationReadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, notification_id):
+        notification = get_object_or_404(
+            Notification,
+            id=notification_id,
+            recipient=request.user,
+        )
+        if not notification.is_read:
+            notification.is_read = True
+            notification.read_at = timezone.now()
+            notification.save(update_fields=["is_read", "read_at"])
+        return Response(NotificationSerializer(notification, context={"request": request}).data)
+
+
+class MarkAllNotificationsReadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        now = timezone.now()
+        Notification.objects.filter(
+            recipient=request.user,
+            is_read=False,
+        ).update(is_read=True, read_at=now)
+        return Response({"status": "success"})
+
+
+class DiscussionPagination(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
+class WorkspaceDiscussionView(generics.ListCreateAPIView):
+    permission_classes = [IsAuthenticated]
+    pagination_class = DiscussionPagination
+    serializer_class = WorkspaceDiscussionMessageSerializer
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["workspace"] = self.get_workspace()
+        return context
+
+    def get_workspace(self):
+        return get_object_or_404(Workspace, id=self.kwargs["id"])
+
+    def get_queryset(self):
+        workspace = self.get_workspace()
+        if not WorkspaceMembership.objects.filter(
+            workspace=workspace,
+            user=self.request.user,
+        ).exists():
+            raise PermissionDenied("You are not a member of this workspace.")
+        return WorkspaceDiscussionMessage.objects.filter(
+            workspace=workspace,
+            parent__isnull=True,
+        ).select_related("sender", "workspace").annotate(
+            reply_count=Count("replies")
+        ).order_by("-created_at")
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        workspace = self.get_workspace()
+        if not WorkspaceMembership.objects.filter(
+            workspace=workspace,
+            user=self.request.user,
+        ).exists():
+            raise PermissionDenied("You are not a member of this workspace.")
+
+        client_message_id = (serializer.validated_data.pop("client_message_id", "") or "").strip()
+        if client_message_id:
+            existing = WorkspaceDiscussionMessage.objects.filter(
+                workspace=workspace,
+                sender=self.request.user,
+                client_message_id=client_message_id,
+            ).first()
+            if existing:
+                serializer.instance = existing
+                return
+
+        message = serializer.save(
+            workspace=workspace,
+            sender=self.request.user,
+            client_message_id=client_message_id,
+        )
+
+        if message.parent_id and message.parent.sender_id != self.request.user.id:
+            create_notification(
+                recipient=message.parent.sender,
+                sender=self.request.user,
+                workspace=workspace,
+                event_type=Notification.DISCUSSION_REPLY,
+                title="Reply to your discussion message",
+                message=f"{self.request.user.get_full_name() or self.request.user.username} replied: {message.content[:160]}",
+                link=f"/workspace/{workspace.id}/discussion",
+                event_key=f"discussion-message:{message.id}:reply",
+            )
+
+        mentioned_usernames = set(
+            re.findall(r"(?<!\w)@([A-Za-z0-9_.-]+)", message.content)
+        )
+        if mentioned_usernames:
+            mentioned_users = WorkspaceMembership.objects.filter(
+                workspace=workspace,
+                user__username__in=mentioned_usernames,
+            ).exclude(user=self.request.user).select_related("user")
+            for membership in mentioned_users:
+                create_notification(
+                    recipient=membership.user,
+                    sender=self.request.user,
+                    workspace=workspace,
+                    event_type=Notification.DISCUSSION_MENTION,
+                    title="Mentioned in workspace discussion",
+                    message=f"{self.request.user.get_full_name() or self.request.user.username} mentioned you: {message.content[:160]}",
+                    link=f"/workspace/{workspace.id}/discussion",
+                    event_key=f"discussion-message:{message.id}:mention:{membership.user_id}",
+                )
+
+
+class WorkspaceDiscussionRepliesView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    pagination_class = DiscussionPagination
+    serializer_class = WorkspaceDiscussionMessageSerializer
+
+    def get_queryset(self):
+        workspace = get_object_or_404(Workspace, id=self.kwargs["id"])
+        if not WorkspaceMembership.objects.filter(workspace=workspace, user=self.request.user).exists():
+            raise PermissionDenied("You are not a member of this workspace.")
+        parent = get_object_or_404(
+            WorkspaceDiscussionMessage,
+            id=self.kwargs["message_id"],
+            workspace=workspace,
+        )
+        return WorkspaceDiscussionMessage.objects.filter(
+            workspace=workspace,
+            parent=parent,
+        ).select_related("sender", "workspace").order_by("created_at")
+
+
+class WorkspaceDiscussionMessageDetailView(generics.RetrieveUpdateDestroyAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = WorkspaceDiscussionMessageSerializer
+
+    def get_queryset(self):
+        workspace = get_object_or_404(Workspace, id=self.kwargs["id"])
+        if not WorkspaceMembership.objects.filter(workspace=workspace, user=self.request.user).exists():
+            raise PermissionDenied("You are not a member of this workspace.")
+        return WorkspaceDiscussionMessage.objects.filter(workspace=workspace).select_related(
+            "sender", "workspace"
+        )
+
+    def perform_update(self, serializer):
+        message = serializer.instance
+        if message.sender_id != self.request.user.id:
+            raise PermissionDenied("You can only edit messages you sent.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        if (
+            instance.sender_id != self.request.user.id
+            and instance.workspace.owner_id != self.request.user.id
+        ):
+            raise PermissionDenied("You cannot delete this discussion message.")
+        instance.delete()
+
+
+class WorkspaceDiscussionReadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, id):
+        workspace = get_object_or_404(Workspace, id=id)
+        if not WorkspaceMembership.objects.filter(workspace=workspace, user=request.user).exists():
+            raise PermissionDenied("You are not a member of this workspace.")
+        marker, _ = WorkspaceDiscussionReadMarker.objects.update_or_create(
+            workspace=workspace,
+            user=request.user,
+            defaults={},
+        )
+        marker.save(update_fields=["last_read_at"])
+        latest = WorkspaceDiscussionMessage.objects.filter(workspace=workspace).order_by("-created_at").first()
+        unread = 0
+        if latest:
+            unread = WorkspaceDiscussionMessage.objects.filter(
+                workspace=workspace,
+                created_at__gt=marker.last_read_at,
+            ).exclude(sender=request.user).count()
+        return Response({"unread_count": unread})
+
+
+class WorkspaceDiscussionUnreadCountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, id):
+        workspace = get_object_or_404(Workspace, id=id)
+        if not WorkspaceMembership.objects.filter(workspace=workspace, user=request.user).exists():
+            raise PermissionDenied("You are not a member of this workspace.")
+        marker = WorkspaceDiscussionReadMarker.objects.filter(
+            workspace=workspace,
+            user=request.user,
+        ).first()
+        queryset = WorkspaceDiscussionMessage.objects.filter(
+            workspace=workspace
+        ).exclude(sender=request.user)
+        if marker:
+            queryset = queryset.filter(created_at__gt=marker.last_read_at)
+        return Response({"unread_count": queryset.count()})

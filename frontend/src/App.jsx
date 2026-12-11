@@ -10,6 +10,7 @@ import UploadDocument from "./components/UploadDocument.jsx";
 import UserProfile from "./components/UserProfile.jsx";
 import Mainlayout from "./components/Mainlayout.jsx";
 import Chat from "./components/Chat.jsx";
+import Discussion from "./components/Discussion.jsx";
 
 const hasToken = () => {
   const token = localStorage.getItem("access");
@@ -49,6 +50,11 @@ function App() {
           <Route
             path="/workspace/:workspaceId/document/:documentId/chat"
             element={<Chat />}
+          />
+          <Route path="/workspace/:workspaceId/chat" element={<Chat />} />
+          <Route
+            path="/workspace/:workspaceId/discussion"
+            element={<Discussion />}
           />
         </Route>
 

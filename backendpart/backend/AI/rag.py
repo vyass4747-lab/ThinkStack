@@ -32,29 +32,34 @@ class RAGpipeline:
 
         return "\n".join(formatted) if formatted else "No previous conversation history."
 
-    def ask(self, question, history=None):
-
-        try:
-            docs = self.retriver.invoke(question)
-        except Exception:
-            docs = []
+    def ask(self, question, history=None, additional_context=None):
+        docs = self.retriver.invoke(question)
 
         print("\n========== RETRIEVED DOCUMENTS ==========")
 
+        context_parts = []
         for i, doc in enumerate(docs, start=1):
             print(f"\n--- CHUNK {i} ---")
             print("METADATA:", doc.metadata)
             print("CONTENT:")
             print(doc.page_content)
+            source = (
+                doc.metadata.get("filename")
+                or doc.metadata.get("source")
+                or "Uploaded document"
+            )
+            source = str(source).replace("\\", "/").rsplit("/", 1)[-1]
+            context_parts.append(f"[Source: {source}]\n{doc.page_content}")
 
         print("==========================================\n")
 
-        context = "\n\n".join(
-            [doc.page_content for doc in docs]
-        )
+        if additional_context:
+            context_parts.append(additional_context)
+
+        context = "\n\n".join(context_parts)
 
         if not context.strip():
-            context = "No relevant document context was retrieved for this query."
+            context = "No relevant workspace source context was retrieved for this query."
 
         final_prompt = self.prompt.invoke({
             "context": context,

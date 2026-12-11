@@ -3,6 +3,8 @@ from .models import Documents
 
 class DocumentSerializer(serializers.ModelSerializer):
     uploader = serializers.SerializerMethodField()
+    file_url = serializers.SerializerMethodField()
+    file = serializers.FileField(write_only=True)
 
     class Meta:
         model = Documents
@@ -10,6 +12,7 @@ class DocumentSerializer(serializers.ModelSerializer):
             'id',
             'title',
             'file',
+            'file_url',
             'workspace',
             'uploader',
             'uploaded_at',
@@ -21,7 +24,16 @@ class DocumentSerializer(serializers.ModelSerializer):
             'uploader',
             'uploaded_at',
             'processing_status',
+            'file_url',
         ]
+
+    def get_file_url(self, obj):
+        request = self.context.get('request')
+        if request is None:
+            return f"/documents/workspace/{obj.workspace_id}/document/{obj.id}/download/"
+        return request.build_absolute_uri(
+            f"/documents/workspace/{obj.workspace_id}/document/{obj.id}/download/"
+        )
 
     def get_uploader(self, obj):
         return {

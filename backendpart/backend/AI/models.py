@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth import get_user_model
 from workspace.models import Workspace
+from documents.models import Documents
 
 
 User = get_user_model()
@@ -17,6 +18,14 @@ class ChatSession(models.Model):
         Workspace,
         on_delete=models.CASCADE,
         related_name="chat_sessions"
+    )
+
+    document = models.ForeignKey(
+        Documents,
+        on_delete=models.CASCADE,
+        related_name="chat_sessions",
+        null=True,
+        blank=True,
     )
 
     created_at = models.DateTimeField(auto_now_add=True)

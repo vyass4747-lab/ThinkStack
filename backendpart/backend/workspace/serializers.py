@@ -4,6 +4,9 @@ from .models import (
     WorkspaceMembership,
     WorkspaceJoinRequest,
     WorkspaceInvitation,
+    Notification,
+    WorkspaceDiscussionMessage,
+    WorkspaceDiscussionReadMarker,
 )
 
 
@@ -105,3 +108,87 @@ class WorkspaceInvitationSerializer(serializers.ModelSerializer):
             "responded_at",
         ]
         read_only_fields = fields
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    sender_name = serializers.SerializerMethodField()
+    workspace_title = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Notification
+        fields = [
+            "id",
+            "event_type",
+            "title",
+            "message",
+            "link",
+            "is_read",
+            "created_at",
+            "read_at",
+            "sender_name",
+            "workspace_title",
+        ]
+        read_only_fields = fields
+
+    def get_sender_name(self, obj):
+        if obj.sender_id is None:
+            return None
+        return obj.sender.get_full_name() or obj.sender.username
+
+    def get_workspace_title(self, obj):
+        return obj.workspace.title if obj.workspace_id else None
+
+
+class WorkspaceDiscussionMessageSerializer(serializers.ModelSerializer):
+    sender = MembershipUserSerializer(read_only=True)
+    reply_count = serializers.IntegerField(read_only=True, required=False)
+    can_manage = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WorkspaceDiscussionMessage
+        fields = [
+            "id",
+            "workspace",
+            "sender",
+            "parent",
+            "content",
+            "client_message_id",
+            "created_at",
+            "updated_at",
+            "reply_count",
+            "can_manage",
+        ]
+        read_only_fields = [
+            "id",
+            "workspace",
+            "sender",
+            "created_at",
+            "updated_at",
+            "reply_count",
+            "can_manage",
+        ]
+
+    def validate_content(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Message cannot be empty.")
+        if len(value) > 5000:
+            raise serializers.ValidationError("Message cannot exceed 5000 characters.")
+        return value
+
+    def validate_parent(self, value):
+        if value is None:
+            return value
+        workspace = getattr(self.context.get("workspace"), "id", None)
+        if workspace is not None and value.workspace_id != workspace:
+            raise serializers.ValidationError("Reply parent must belong to this workspace.")
+        return value
+
+    def get_can_manage(self, obj):
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return False
+        return (
+            obj.sender_id == request.user.id
+            or obj.workspace.owner_id == request.user.id
+        )
